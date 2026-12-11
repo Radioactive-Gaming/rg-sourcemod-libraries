@@ -199,7 +199,7 @@ stock void Discord_PostWebhook(
     bool wait = false
 )
 {
-    if (webhookUrl[0] == '\0')
+    if (strncmp(webhookUrl, "https://", 8) != 0)
     {
         delete payload;
 
@@ -248,7 +248,7 @@ stock void Discord_PatchWebhookMessage(
     any data = 0
 )
 {
-    if (webhookUrl[0] == '\0' || messageId[0] == '\0')
+    if (strncmp(webhookUrl, "https://", 8) != 0 || !Discord_IsSnowflakeId(messageId))
     {
         delete payload;
 
@@ -272,4 +272,25 @@ stock void Discord_PatchWebhookMessage(
     request.Patch(payload, callback, data);
     delete request;
     delete payload;
+}
+
+/**
+ * @brief Checks whether a string consists solely of ASCII digits (Discord snowflake ID).
+ */
+stock bool Discord_IsSnowflakeId(const char[] str)
+{
+    if (str[0] == '\0')
+    {
+        return false;
+    }
+
+    for (int i = 0; str[i] != '\0'; i++)
+    {
+        if (!IsCharNumeric(str[i]))
+        {
+            return false;
+        }
+    }
+
+    return true;
 }
