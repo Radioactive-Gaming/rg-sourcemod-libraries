@@ -318,11 +318,13 @@ stock JSONObject Discord_BuildEmbedPayload(
     char safeTitle[DISCORD_MAX_TITLE_LENGTH + 1];
     Discord_CopyClampedUtf8(title, safeTitle, sizeof(safeTitle));
     int embedCharBudget = DISCORD_MAX_EMBED_TOTAL - strlen(safeTitle);
+    bool hasEmbedContent = false;
 
     JSONObject jEmbed = new JSONObject();
     if (safeTitle[0] != '\0')
     {
         jEmbed.SetString("title", safeTitle);
+        hasEmbedContent = true;
     }
     jEmbed.SetInt("color", color);
 
@@ -339,6 +341,7 @@ stock JSONObject Discord_BuildEmbedPayload(
         JSONObject jFooter = new JSONObject();
         jFooter.SetString("text", safeFooter);
         jEmbed.Set("footer", jFooter);
+        hasEmbedContent = true;
         delete jFooter;
     }
 
@@ -348,6 +351,7 @@ stock JSONObject Discord_BuildEmbedPayload(
         JSONObject jThumb = new JSONObject();
         jThumb.SetString("url", thumbnailUrl);
         jEmbed.Set("thumbnail", jThumb);
+        hasEmbedContent = true;
         delete jThumb;
     }
 
@@ -359,25 +363,29 @@ stock JSONObject Discord_BuildEmbedPayload(
         {
             fieldCount = DISCORD_MAX_EMBED_FIELDS;
         }
-        char tmpName[DISCORD_MAX_FIELD_NAME_LENGTH + 1];
-        char tmpVal[DISCORD_MAX_FIELD_VAL_LENGTH + 1];
-        for (int i = 0; i < fieldCount; i++)
+        if (fieldCount > 0)
         {
-            JSONObject item = view_as<JSONObject>(fields.Get(i));
-            if (item != null)
+            char tmpName[DISCORD_MAX_FIELD_NAME_LENGTH + 1];
+            char tmpVal[DISCORD_MAX_FIELD_VAL_LENGTH + 1];
+            for (int i = 0; i < fieldCount; i++)
             {
-                if (item.GetString("name", tmpName, sizeof(tmpName)))
+                JSONObject item = view_as<JSONObject>(fields.Get(i));
+                if (item != null)
                 {
-                    embedCharBudget -= strlen(tmpName);
+                    if (item.GetString("name", tmpName, sizeof(tmpName)))
+                    {
+                        embedCharBudget -= strlen(tmpName);
+                    }
+                    if (item.GetString("value", tmpVal, sizeof(tmpVal)))
+                    {
+                        embedCharBudget -= strlen(tmpVal);
+                    }
+                    delete item;
                 }
-                if (item.GetString("value", tmpVal, sizeof(tmpVal)))
-                {
-                    embedCharBudget -= strlen(tmpVal);
-                }
-                delete item;
             }
+            jEmbed.Set("fields", fields);
+            hasEmbedContent = true;
         }
-        jEmbed.Set("fields", fields);
         delete fields;
     }
 
@@ -388,6 +396,12 @@ stock JSONObject Discord_BuildEmbedPayload(
         char safeDesc[DISCORD_MAX_DESC_LENGTH + 1];
         Discord_CopyClampedUtf8(description, safeDesc, maxDesc + 1);
         jEmbed.SetString("description", safeDesc);
+        hasEmbedContent = true;
+    }
+
+    if (!hasEmbedContent)
+    {
+        jEmbed.SetString("title", "Notification");
     }
 
     JSONArray jEmbeds = new JSONArray();
