@@ -1,6 +1,6 @@
-<!-- Shared CLion 2026.3.1 run configuration for local validation, Doxygen, and spcomp64 -E header verification. -->
+<!-- Shared CLion 2026.3.1 run configuration for local validation, Doxygen, spcomp64 -E build, and packaging. -->
 <component name="ProjectRunConfigurationManager">
-  <configuration default="false" name="Verify Libraries" type="ShConfigurationType">
+  <configuration default="false" name="Build Release" type="ShConfigurationType">
     <!-- Invoke scripts/build.sh directly (uses SPCOMP64 env var, PATH, or /opt/sourcemod/scripting/spcomp64). -->
     <option name="SCRIPT_TEXT" value=""/>
     <option name="INDEPENDENT_SCRIPT_PATH" value="false"/>

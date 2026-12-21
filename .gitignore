@@ -22,8 +22,7 @@ releases/
 
 # IDE & Editor Settings
 .vscode/
-.idea/*
-!.idea/runConfigurations/
+.idea/
 cmake-build-*/
 *.sublime-project
 *.sublime-workspace
