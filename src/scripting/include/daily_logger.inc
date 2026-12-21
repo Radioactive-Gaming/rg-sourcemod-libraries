@@ -753,6 +753,7 @@ enum struct DailyLogger
 /* ============================================================================
  * Path & Calendar Utility Stocks
  * ============================================================================ */
+
 /**
  * @brief Trims a trailing incomplete multi-byte UTF-8 sequence at endIdx.
  *
