@@ -34,6 +34,15 @@ if grep -rnI $'\r' src/ scripts/ .github/ Doxyfile .editorconfig .gitattributes 
     exit 1
 fi
 
+# Audit SourcePawn 1.12 compliance, Doxygen comments, and enum struct isolation.
+if [[ -f "scripts/lint_sourcepawn.py" ]]; then
+    python3 scripts/lint_sourcepawn.py src/scripting
+fi
+
+if [[ -d "src/translations" ]] && [[ -f "scripts/validate_translations.py" ]]; then
+    python3 scripts/validate_translations.py src/translations
+fi
+
 # 2. Locate spcomp64 compiler and SourceMod 1.12 include directory.
 if [[ -z "${SPCOMP64_PATH}" ]]; then
     if command -v spcomp64 >/dev/null 2>&1; then
