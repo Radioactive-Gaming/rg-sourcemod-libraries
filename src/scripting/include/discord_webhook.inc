@@ -176,15 +176,15 @@ stock bool Discord_IsValidHttpsUrl(const char[] url)
         return false;
     }
 
-    /* Reject userinfo (@) and dot-segment path traversal (..) */
-    if (FindCharInString(url[8], '@') != -1 || StrContains(url[8], "..") != -1)
-    {
-        return false;
-    }
-
+    /* Single-pass scan for control bytes, userinfo (@), and dot-segment traversal (..) */
     for (int i = 8; url[i] != '\0'; i++)
     {
-        if (url[i] <= '\x20' || url[i] == '\x7F')
+        char ch = url[i];
+        if (ch <= '\x20' || ch == '\x7F' || ch == '@')
+        {
+            return false;
+        }
+        if (ch == '.' && url[i + 1] == '.')
         {
             return false;
         }
@@ -197,7 +197,7 @@ stock bool Discord_IsValidHttpsUrl(const char[] url)
  * @brief Validates that a URL is an official HTTPS Discord webhook endpoint (CWE-918 SSRF prevention).
  *
  * Pins the exact host to discord.com, discord.com, discord.com, or discordapp.com
- * under /api/.../webhooks/<id>/<token> with no credentials or path traversal.
+ * under /api/.../webhooks/{id}/{token} with no credentials or path traversal.
  *
  * @param webhookUrl Candidate Discord webhook URL.
  * @return True if the URL is a valid HTTPS Discord webhook endpoint, false otherwise.
@@ -309,6 +309,7 @@ stock void Discord_EscapeMarkdown(const char[] input, char[] output, int maxlen)
             {
                 if (outIdx + 2 > maxWrite)
                 {
+                    maxWrite = outIdx;
                     break;
                 }
                 output[outIdx++] = '\\';
@@ -322,12 +323,6 @@ stock void Discord_EscapeMarkdown(const char[] input, char[] output, int maxlen)
             {
                 output[outIdx++] = ch;
             }
-        }
-
-        if ((ch == '\\' || ch == '[' || ch == ']' || ch == '*' || ch == '_' || ch == '~' || ch == '|')
-            && outIdx + 2 > maxWrite && input[i] != '\0' && output[outIdx - 1] != ch)
-        {
-            break;
         }
     }
 
