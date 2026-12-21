@@ -180,7 +180,7 @@ stock bool Discord_IsValidHttpsUrl(const char[] url)
 /**
  * @brief Validates that a URL is an official HTTPS Discord webhook endpoint (CWE-918 SSRF prevention).
  *
- * Pins the origin to discord.com, discord.com, discord.com, or discordapp.com
+ * Pins the exact host to discord.com, discord.com, discord.com, or discordapp.com
  * under /api/.../webhooks/<id>/<token> with no credentials or path traversal.
  *
  * @param webhookUrl Candidate Discord webhook URL.
@@ -194,37 +194,68 @@ stock bool Discord_IsValidWebhookUrl(const char[] webhookUrl)
     }
 
     int pathOffset = 0;
-    if (strncmp(webhookUrl, "https://discord.com", 24, false) == 0)
+    if (strncmp(webhookUrl, "https://discord.com", 20, false) == 0)
     {
-        pathOffset = 24;
+        pathOffset = 19;
     }
-    else if (strncmp(webhookUrl, "https://discord.com", 28, false) == 0)
+    else if (strncmp(webhookUrl, "https://discord.com", 24, false) == 0)
     {
-        pathOffset = 28;
+        pathOffset = 23;
     }
-    else if (strncmp(webhookUrl, "https://discord.com", 31, false) == 0)
+    else if (strncmp(webhookUrl, "https://discord.com", 27, false) == 0)
     {
-        pathOffset = 31;
+        pathOffset = 26;
     }
-    else if (strncmp(webhookUrl, "https://discordapp.com", 27, false) == 0)
+    else if (strncmp(webhookUrl, "https://discordapp.com", 23, false) == 0)
     {
-        pathOffset = 27;
+        pathOffset = 22;
     }
     else
     {
         return false;
     }
 
-    int webhooksPos = StrContains(webhookUrl[pathOffset], "webhooks/");
-    if (webhooksPos == -1)
+    /* Anchor path strictly to /api/webhooks/ or /api/v<digits>/webhooks/ */
+    if (strncmp(webhookUrl[pathOffset], "/api/", 5, false) != 0)
     {
         return false;
     }
 
-    /* Require non-empty <webhook_id>/<webhook_token> after 'webhooks/' */
-    int idStart = pathOffset + webhooksPos + 9;
+    int apiSubOffset = pathOffset + 5;
+    if (webhookUrl[apiSubOffset] == 'v' || webhookUrl[apiSubOffset] == 'V')
+    {
+        apiSubOffset++;
+        if (!IsCharNumeric(webhookUrl[apiSubOffset]))
+        {
+            return false;
+        }
+        while (IsCharNumeric(webhookUrl[apiSubOffset]))
+        {
+            apiSubOffset++;
+        }
+        if (webhookUrl[apiSubOffset] != '/')
+        {
+            return false;
+        }
+        apiSubOffset++;
+    }
+
+    if (strncmp(webhookUrl[apiSubOffset], "webhooks/", 9, false) != 0)
+    {
+        return false;
+    }
+
+    /* Require valid numeric Snowflake <webhook_id> followed by non-empty /<webhook_token> */
+    int idStart = apiSubOffset + 9;
     int slashPos = FindCharInString(webhookUrl[idStart], '/');
-    if (slashPos <= 0 || webhookUrl[idStart + slashPos + 1] == '\0')
+    if (slashPos < 17 || slashPos > 20 || webhookUrl[idStart + slashPos + 1] == '\0')
+    {
+        return false;
+    }
+
+    char webhookId[24];
+    strcopy(webhookId, slashPos + 1, webhookUrl[idStart]);
+    if (!Discord_IsValidSnowflake(webhookId))
     {
         return false;
     }
@@ -500,21 +531,29 @@ stock void Discord_PostWebhook(
         return;
     }
 
+    char cleanUrl[DISCORD_MAX_URL_LENGTH];
+    strcopy(cleanUrl, sizeof(cleanUrl), webhookUrl);
+    int fragmentPos = FindCharInString(cleanUrl, '#');
+    if (fragmentPos != -1)
+    {
+        cleanUrl[fragmentPos] = '\0';
+    }
+
     char targetUrl[DISCORD_MAX_URL_LENGTH + 16];
     if (wait)
     {
-        if (FindCharInString(webhookUrl, '?') != -1)
+        if (FindCharInString(cleanUrl, '?') != -1)
         {
-            FormatEx(targetUrl, sizeof(targetUrl), "%s&wait=true", webhookUrl);
+            FormatEx(targetUrl, sizeof(targetUrl), "%s&wait=true", cleanUrl);
         }
         else
         {
-            FormatEx(targetUrl, sizeof(targetUrl), "%s?wait=true", webhookUrl);
+            FormatEx(targetUrl, sizeof(targetUrl), "%s?wait=true", cleanUrl);
         }
     }
     else
     {
-        strcopy(targetUrl, sizeof(targetUrl), webhookUrl);
+        strcopy(targetUrl, sizeof(targetUrl), cleanUrl);
     }
 
     HTTPRequest request = new HTTPRequest(targetUrl);
