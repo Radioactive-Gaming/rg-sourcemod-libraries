@@ -299,7 +299,8 @@ stock JSONObject Discord_BuildEmbedPayload(
         delete jFooter;
     }
 
-    if (thumbnailUrl[0] != '\0')
+    /* Only attach thumbnail URLs that pass strict HTTPS URL validation */
+    if (thumbnailUrl[0] != '\0' && Discord_IsValidWebhookUrl(thumbnailUrl))
     {
         JSONObject jThumb = new JSONObject();
         jThumb.SetString("url", thumbnailUrl);
