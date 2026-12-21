@@ -35,7 +35,7 @@
 #if defined _daily_logger_included
  #endinput
 #endif
-#define _daily_logger_included
+#define _daily_logger_included /**< Include guard for daily_logger.inc. */
 
 #include <sourcemod>
 

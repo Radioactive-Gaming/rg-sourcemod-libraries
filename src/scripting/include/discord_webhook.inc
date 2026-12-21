@@ -38,7 +38,7 @@
 #if defined _discord_webhook_included
 #endinput
 #endif
-#define _discord_webhook_included
+#define _discord_webhook_included /**< Include guard for discord_webhook.inc. */
 
 #include <ripext>
 #include <sourcemod>
