@@ -500,7 +500,8 @@ enum struct DailyLogger
             cleanDir[0] = '\0';
         }
 
-        if (cleanDir[0] == '\0' || (!StrEqual(cleanDir, "logs") && strncmp(cleanDir, "logs/", 5) != 0))
+        /* Require a dedicated subdirectory under logs/ (reject bare 'logs' root directory) */
+        if (cleanDir[0] == '\0' || DailyLog_IsProtectedRootDir(cleanDir))
         {
             char fallback[PLATFORM_MAX_PATH];
             strcopy(fallback, sizeof(fallback), (this.defaultDir[0] != '\0') ? this.defaultDir : "logs/plugin");
@@ -630,7 +631,7 @@ enum struct DailyLogger
                     i += 2;
                 }
             }
-            else if ((ch == 'L' || ch == 'l') && i + 23 < lineLen && line[i + 1] == ' ')
+            else if ((byteVal == 'L' || byteVal == 'l') && i + 23 < lineLen && line[i + 1] == ' ')
             {
                 if (IsCharNumeric(line[i + 2]) && IsCharNumeric(line[i + 3])
                     && line[i + 4] == '/'
