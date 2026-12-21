@@ -357,9 +357,11 @@ enum struct DailyLogger
                 bool isExpired = false;
                 int fileEpochDays = DailyLog_ParseFilenameEpochDays(filename);
 
-                if (todayEpochDays > 0 && fileEpochDays > 0 && (todayEpochDays - fileEpochDays) > this.maxLogDays)
+                /* Use authoritative filename calendar date when valid; only fall back to
+                 * filesystem ctime when calendar parsing fails so ctime skew never deletes active logs. */
+                if (todayEpochDays > 0 && fileEpochDays > 0)
                 {
-                    isExpired = true;
+                    isExpired = ((todayEpochDays - fileEpochDays) > this.maxLogDays);
                 }
                 else
                 {
