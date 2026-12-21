@@ -432,6 +432,9 @@ enum struct DailyLogger
      */
     void UpdateLogDirectory(const ConVar logDir)
     {
+        char oldDir[PLATFORM_MAX_PATH];
+        strcopy(oldDir, sizeof(oldDir), this.logDir);
+
         char rawDir[PLATFORM_MAX_PATH];
         if (logDir != null)
         {
@@ -542,6 +545,10 @@ enum struct DailyLogger
         }
         else if (this.currentDate[0] != '\0')
         {
+            if (oldDir[0] != '\0' && !StrEqual(oldDir, this.logDir, false))
+            {
+                this.TrackPreviousLogDir(oldDir, false);
+            }
             this.RebuildLogPath();
         }
     }
