@@ -61,12 +61,13 @@
  *
  * @param buffer Null-terminated UTF-8 string buffer.
  * @param endIdx Index of the null terminator.
+ * @return Final null-terminator index after any incomplete UTF-8 sequence is trimmed.
  */
-stock void Discord_TrimIncompleteUtf8(char[] buffer, int endIdx)
+stock int Discord_TrimIncompleteUtf8(char[] buffer, int endIdx)
 {
     if (endIdx <= 0)
     {
-        return;
+        return 0;
     }
 
     int i = endIdx - 1;
@@ -78,7 +79,7 @@ stock void Discord_TrimIncompleteUtf8(char[] buffer, int endIdx)
     int lead = view_as<int>(buffer[i]) & 0xFF;
     if ((lead & 0x80) == 0)
     {
-        return;
+        return endIdx;
     }
 
     int expectedLen = 1;
@@ -98,7 +99,10 @@ stock void Discord_TrimIncompleteUtf8(char[] buffer, int endIdx)
     if ((endIdx - i) < expectedLen)
     {
         buffer[i] = '\0';
+        return i;
     }
+
+    return endIdx;
 }
 
 /**
@@ -107,19 +111,21 @@ stock void Discord_TrimIncompleteUtf8(char[] buffer, int endIdx)
  * @param src    Source UTF-8 string.
  * @param dest   Destination buffer.
  * @param maxlen Maximum destination buffer size including null terminator.
+ * @return Final byte length written to dest.
  */
-stock void Discord_CopyClampedUtf8(const char[] src, char[] dest, int maxlen)
+stock int Discord_CopyClampedUtf8(const char[] src, char[] dest, int maxlen)
 {
     if (maxlen <= 0)
     {
-        return;
+        return 0;
     }
 
     int copied = strcopy(dest, maxlen, src);
     if (copied >= maxlen - 1)
     {
-        Discord_TrimIncompleteUtf8(dest, maxlen - 1);
+        return Discord_TrimIncompleteUtf8(dest, maxlen - 1);
     }
+    return copied;
 }
 
 /**
@@ -431,8 +437,8 @@ stock JSONObject Discord_BuildEmbedPayload(
             }
             else
             {
-                FormatEx(combinedContent, sizeof(combinedContent), "%s %s", mentionTag, content);
-                Discord_TrimIncompleteUtf8(combinedContent, strlen(combinedContent));
+                int written = FormatEx(combinedContent, sizeof(combinedContent), "%s %s", mentionTag, content);
+                Discord_TrimIncompleteUtf8(combinedContent, written);
             }
         }
         jPayload.SetString("content", combinedContent);
@@ -446,8 +452,8 @@ stock JSONObject Discord_BuildEmbedPayload(
     }
 
     char safeTitle[DISCORD_MAX_TITLE_LENGTH + 1];
-    Discord_CopyClampedUtf8(title, safeTitle, sizeof(safeTitle));
-    int embedCharBudget = DISCORD_MAX_EMBED_TOTAL - strlen(safeTitle);
+    int titleLen = Discord_CopyClampedUtf8(title, safeTitle, sizeof(safeTitle));
+    int embedCharBudget = DISCORD_MAX_EMBED_TOTAL - titleLen;
     bool hasEmbedContent = false;
 
     JSONObject jEmbed = new JSONObject();
@@ -466,8 +472,8 @@ stock JSONObject Discord_BuildEmbedPayload(
     {
         /* Clamp footer text to Discord's 2048-byte limit on a valid UTF-8 boundary */
         char safeFooter[DISCORD_MAX_FOOTER_LENGTH + 1];
-        Discord_CopyClampedUtf8(footerText, safeFooter, sizeof(safeFooter));
-        embedCharBudget -= strlen(safeFooter);
+        int footerLen = Discord_CopyClampedUtf8(footerText, safeFooter, sizeof(safeFooter));
+        embedCharBudget -= footerLen;
         JSONObject jFooter = new JSONObject();
         jFooter.SetString("text", safeFooter);
         jEmbed.Set("footer", jFooter);
