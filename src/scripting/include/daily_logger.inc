@@ -537,8 +537,9 @@ enum struct DailyLogger
     {
         int now = GetTime();
         char stamp[24];
-        int written = FormatTime(stamp, sizeof(stamp), "%Y%m%d %H:%M:%S", now);
-        if (written < 17)
+        /* FormatTime returns void in SourceMod; check strlen(stamp) after formatting */
+        FormatTime(stamp, sizeof(stamp), "%Y%m%d %H:%M:%S", now);
+        if (strlen(stamp) < 17)
         {
             this.nextMidnight = now + 60;
             return;
