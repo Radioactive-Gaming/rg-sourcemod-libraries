@@ -536,7 +536,13 @@ enum struct DailyLogger
     {
         int now = GetTime();
         char stamp[24];
-        FormatTime(stamp, sizeof(stamp), "%Y%m%d %H:%M:%S", now);
+        int written = FormatTime(stamp, sizeof(stamp), "%Y%m%d %H:%M:%S", now);
+        if (written < 17)
+        {
+            this.nextMidnight = now + 60;
+            return;
+        }
+
         stamp[8] = '\0';
         bool dateChanged = !StrEqual(this.currentDate, stamp);
         strcopy(this.currentDate, sizeof(this.currentDate), stamp);
@@ -585,14 +591,44 @@ enum struct DailyLogger
         char line[DAILY_LOG_MAX_LINE_LENGTH + 32];
         FormatTime(line, sizeof(line), "L %m/%d/%Y - %H:%M:%S: ");
         int lineLen = 24 + strcopy(line[24], sizeof(line) - 24, message);
+        if (lineLen >= sizeof(line) - 1)
+        {
+            DailyLog_TrimIncompleteUtf8(line, 24, sizeof(line) - 1);
+            lineLen = strlen(line);
+        }
 
         for (int i = 24; i < lineLen; i++)
         {
-            char ch = line[i];
+            int byteVal = view_as<int>(line[i]) & 0xFF;
 
-            if ((ch > '\0' && ch < '\x20') || ch == '\x7F')
+            if ((byteVal > 0x00 && byteVal < 0x20) || byteVal == 0x7F)
             {
                 line[i] = ' ';
+            }
+            /* Neutralize UTF-8 C1 control characters (U+0080..U+009F, e.g. NEL U+0085)
+             * so SIEM log collectors cannot treat them as record/line delimiters. */
+            else if (byteVal == 0xC2 && i + 1 < lineLen)
+            {
+                int nextByte = view_as<int>(line[i + 1]) & 0xFF;
+                if (nextByte >= 0x80 && nextByte <= 0x9F)
+                {
+                    line[i] = ' ';
+                    line[i + 1] = ' ';
+                    i++;
+                }
+            }
+            /* Neutralize UTF-8 Line Separator (U+2028) and Paragraph Separator (U+2029) */
+            else if (byteVal == 0xE2 && i + 2 < lineLen)
+            {
+                int b2 = view_as<int>(line[i + 1]) & 0xFF;
+                int b3 = view_as<int>(line[i + 2]) & 0xFF;
+                if (b2 == 0x80 && (b3 == 0xA8 || b3 == 0xA9))
+                {
+                    line[i] = ' ';
+                    line[i + 1] = ' ';
+                    line[i + 2] = ' ';
+                    i += 2;
+                }
             }
             else if ((ch == 'L' || ch == 'l') && i + 23 < lineLen && line[i + 1] == ' ')
             {
@@ -669,6 +705,52 @@ enum struct DailyLogger
 /* ============================================================================
  * Path & Calendar Utility Stocks
  * ============================================================================ */
+/**
+ * @brief Trims a trailing incomplete multi-byte UTF-8 sequence at endIdx.
+ *
+ * @param buffer   Null-terminated UTF-8 string buffer.
+ * @param startIdx Minimum index to inspect.
+ * @param endIdx   Index of the null terminator.
+ */
+stock void DailyLog_TrimIncompleteUtf8(char[] buffer, int startIdx, int endIdx)
+{
+    if (endIdx <= startIdx)
+    {
+        return;
+    }
+
+    int i = endIdx - 1;
+    while (i > startIdx && (view_as<int>(buffer[i]) & 0xC0) == 0x80)
+    {
+        i--;
+    }
+
+    int lead = view_as<int>(buffer[i]) & 0xFF;
+    if ((lead & 0x80) == 0)
+    {
+        return;
+    }
+
+    int expectedLen = 1;
+    if ((lead & 0xE0) == 0xC0)
+    {
+        expectedLen = 2;
+    }
+    else if ((lead & 0xF0) == 0xE0)
+    {
+        expectedLen = 3;
+    }
+    else if ((lead & 0xF8) == 0xF0)
+    {
+        expectedLen = 4;
+    }
+
+    if ((endIdx - i) < expectedLen)
+    {
+        buffer[i] = '\0';
+    }
+}
+
 /**
  * @brief Normalizes slashes and dot segments in a relative filesystem path.
  * @param rawPath Input path string.
