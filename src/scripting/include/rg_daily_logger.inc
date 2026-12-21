@@ -27,16 +27,20 @@
  *                                    .-----:
  *
  *
- * @file daily_logger.inc
+ * @file rg_daily_logger.inc
  * @brief Reusable daily rotating file logger with path confinement, retention cleanup,
  *        mid-line timestamp anti-spoofing, and buffered disk I/O for SourceMod 1.12+.
+ *
+ * Copyright (C) Radioactive Gaming
+ * License: GPL-3.0-or-later
  */
 
-#if defined _daily_logger_included
+#if defined _rg_daily_logger_included
  #endinput
 #endif
-#define _daily_logger_included
+#define _rg_daily_logger_included /**< Include guard for rg_daily_logger.inc. */
 
+#include <rg_utf8>
 #include <sourcemod>
 
 #if !defined DAILY_LOG_MAX_LINE_LENGTH
@@ -79,18 +83,27 @@ enum struct DailyLogger
         this.smRootLen   = BuildPath(Path_SM, smRoot, sizeof(smRoot), "");
         this.maxLogDays  = maxDays;
         this.prevLogDirs = new ArrayList(ByteCountToCells(PLATFORM_MAX_PATH));
-        strcopy(this.defaultDir, sizeof(this.defaultDir), fallbackDir);
+
+        /* Ensure fallbackDir is confined inside a logs/ subdirectory before storing */
+        char cleanFallback[PLATFORM_MAX_PATH];
+        DailyLog_NormalizeRelativePath(fallbackDir, cleanFallback, sizeof(cleanFallback));
+        if (cleanFallback[0] == '\0' || DailyLog_IsProtectedRootDir(cleanFallback))
+        {
+            strcopy(cleanFallback, sizeof(cleanFallback), "logs/plugin");
+        }
+        strcopy(this.defaultDir, sizeof(this.defaultDir), cleanFallback);
+
         this.UpdateLogDirectory(logDirConVar);
         this.UpdateDateAndPaths(false);
     }
-
 
     /**
      * @brief Closes and frees all active handles and resets logger state fields.
      */
     void Reset()
     {
-        delete this.logFile;
+        /* Flush any dirty buffered log lines to disk before closing handles */
+        this.CloseLogFile();
         delete this.flushTimer;
         delete this.prevLogDirs;
 
@@ -109,6 +122,17 @@ enum struct DailyLogger
         {
             this.flushTimer = CreateTimer(5.0, callback, _, TIMER_REPEAT | TIMER_FLAG_NO_MAPCHANGE);
         }
+    }
+
+    /**
+     * @brief Clears the cached flush timer handle on map end.
+     *
+     * SourceMod automatically frees TIMER_FLAG_NO_MAPCHANGE handles when a map ends;
+     * call this in OnMapEnd() so StartFlushTimer() can recreate the timer on the next map.
+     */
+    void StopFlushTimer()
+    {
+        this.flushTimer = null;
     }
 
     /**
@@ -331,22 +355,6 @@ enum struct DailyLogger
 
             if (len == 13 && filename[0] == 'L' && StrEqual(filename[9], ".log"))
             {
-                bool isDateDigits = true;
-
-                for (int i = 1; i <= 8; i++)
-                {
-                    if (!IsCharNumeric(filename[i]))
-                    {
-                        isDateDigits = false;
-                        break;
-                    }
-                }
-
-                if (!isDateDigits)
-                {
-                    continue;
-                }
-
                 strcopy(filepath[dirLen], sizeof(filepath) - dirLen, filename);
 
                 if (StrEqual(filepath, this.logFilePath, false))
@@ -355,11 +363,18 @@ enum struct DailyLogger
                 }
 
                 bool isExpired = false;
+                /* DailyLog_ParseFilenameEpochDays validates all 8 YYYYMMDD digits and calendar bounds */
                 int fileEpochDays = DailyLog_ParseFilenameEpochDays(filename);
-
-                if (todayEpochDays > 0 && fileEpochDays > 0 && (todayEpochDays - fileEpochDays) > this.maxLogDays)
+                if (fileEpochDays <= 0)
                 {
-                    isExpired = true;
+                    continue;
+                }
+
+                /* Use authoritative filename calendar date when valid; only fall back to
+                 * filesystem ctime when calendar parsing fails so ctime skew never deletes active logs. */
+                if (todayEpochDays > 0 && fileEpochDays > 0)
+                {
+                    isExpired = ((todayEpochDays - fileEpochDays) > this.maxLogDays);
                 }
                 else
                 {
@@ -421,8 +436,14 @@ enum struct DailyLogger
      */
     void UpdateLogDirectory(const ConVar logDir)
     {
+        char oldDir[PLATFORM_MAX_PATH];
+        strcopy(oldDir, sizeof(oldDir), this.logDir);
+
         char rawDir[PLATFORM_MAX_PATH];
-        logDir.GetString(rawDir, sizeof(rawDir));
+        if (logDir != null)
+        {
+            logDir.GetString(rawDir, sizeof(rawDir));
+        }
         TrimString(rawDir);
         ReplaceString(rawDir, sizeof(rawDir), "\\", "/");
         char cleanDir[PLATFORM_MAX_PATH];
@@ -500,7 +521,8 @@ enum struct DailyLogger
             cleanDir[0] = '\0';
         }
 
-        if (cleanDir[0] == '\0' || (!StrEqual(cleanDir, "logs") && strncmp(cleanDir, "logs/", 5) != 0))
+        /* Require a dedicated subdirectory under logs/ (reject bare 'logs' root directory) */
+        if (cleanDir[0] == '\0' || DailyLog_IsProtectedRootDir(cleanDir))
         {
             char fallback[PLATFORM_MAX_PATH];
             strcopy(fallback, sizeof(fallback), (this.defaultDir[0] != '\0') ? this.defaultDir : "logs/plugin");
@@ -512,7 +534,6 @@ enum struct DailyLogger
 
             strcopy(this.logDir, sizeof(this.logDir), fallback);
         }
-
         else
         {
             strcopy(this.logDir, sizeof(this.logDir), cleanDir);
@@ -525,6 +546,14 @@ enum struct DailyLogger
             this.logFilePath[0] = '\0';
             this.flushDegraded = true;
         }
+        else if (this.currentDate[0] != '\0')
+        {
+            if (oldDir[0] != '\0' && !StrEqual(oldDir, this.logDir, false))
+            {
+                this.TrackPreviousLogDir(oldDir, false);
+            }
+            this.RebuildLogPath();
+        }
     }
 
     /**
@@ -536,7 +565,14 @@ enum struct DailyLogger
     {
         int now = GetTime();
         char stamp[24];
+        /* FormatTime returns void in SourceMod; check strlen(stamp) after formatting */
         FormatTime(stamp, sizeof(stamp), "%Y%m%d %H:%M:%S", now);
+        if (strlen(stamp) < 17)
+        {
+            this.nextMidnight = now + 60;
+            return;
+        }
+
         stamp[8] = '\0';
         bool dateChanged = !StrEqual(this.currentDate, stamp);
         strcopy(this.currentDate, sizeof(this.currentDate), stamp);
@@ -570,7 +606,7 @@ enum struct DailyLogger
     /**
      * @brief Formats and writes a sanitized timestamped line to the active daily log file.
      *
-     * Strips ASCII control characters and neutralizes forged mid-line SourceMod timestamps.
+     * Strips ASCII/Unicode control characters and neutralizes forged mid-line SourceMod timestamps.
      *
      * @param message Formatted log payload without leading timestamp.
      * @return True if the line was written to disk, false if fallback logging is required.
@@ -585,29 +621,31 @@ enum struct DailyLogger
         char line[DAILY_LOG_MAX_LINE_LENGTH + 32];
         FormatTime(line, sizeof(line), "L %m/%d/%Y - %H:%M:%S: ");
         int lineLen = 24 + strcopy(line[24], sizeof(line) - 24, message);
-
-        for (int i = 24; i < lineLen; i++)
+        if (lineLen >= sizeof(line) - 1)
         {
-            char ch = line[i];
+            lineLen = RG_Utf8_TrimIncomplete(line, 24, sizeof(line) - 1);
+        }
 
-            if ((ch > '\0' && ch < '\x20') || ch == '\x7F')
+        /* Neutralize ASCII controls, UTF-8 C1 controls, line separators, and Bidi overrides */
+        RG_Utf8_NeutralizeControls(line, 24, lineLen);
+
+        /* Neutralize forged mid-line SourceMod timestamps ('L MM/DD/YYYY - HH:MM:SS:') */
+        for (int i = 24; i + 23 < lineLen; i++)
+        {
+            if ((line[i] == 'L' || line[i] == 'l') && line[i + 1] == ' ')
             {
-                line[i] = ' ';
-            }
-            else if ((ch == 'L' || ch == 'l') && i + 23 < lineLen && line[i + 1] == ' ')
-            {
-                if (IsCharNumeric(line[i + 2]) && IsCharNumeric(line[i + 3])
+                if (('0' <= line[i + 2] && line[i + 2] <= '9') && ('0' <= line[i + 3] && line[i + 3] <= '9')
                     && line[i + 4] == '/'
-                    && IsCharNumeric(line[i + 5]) && IsCharNumeric(line[i + 6])
+                    && ('0' <= line[i + 5] && line[i + 5] <= '9') && ('0' <= line[i + 6] && line[i + 6] <= '9')
                     && line[i + 7] == '/'
-                    && IsCharNumeric(line[i + 8]) && IsCharNumeric(line[i + 9])
-                    && IsCharNumeric(line[i + 10]) && IsCharNumeric(line[i + 11])
+                    && ('0' <= line[i + 8] && line[i + 8] <= '9') && ('0' <= line[i + 9] && line[i + 9] <= '9')
+                    && ('0' <= line[i + 10] && line[i + 10] <= '9') && ('0' <= line[i + 11] && line[i + 11] <= '9')
                     && line[i + 12] == ' ' && line[i + 13] == '-' && line[i + 14] == ' '
-                    && IsCharNumeric(line[i + 15]) && IsCharNumeric(line[i + 16])
+                    && ('0' <= line[i + 15] && line[i + 15] <= '9') && ('0' <= line[i + 16] && line[i + 16] <= '9')
                     && line[i + 17] == ':'
-                    && IsCharNumeric(line[i + 18]) && IsCharNumeric(line[i + 19])
+                    && ('0' <= line[i + 18] && line[i + 18] <= '9') && ('0' <= line[i + 19] && line[i + 19] <= '9')
                     && line[i + 20] == ':'
-                    && IsCharNumeric(line[i + 21]) && IsCharNumeric(line[i + 22])
+                    && ('0' <= line[i + 21] && line[i + 21] <= '9') && ('0' <= line[i + 22] && line[i + 22] <= '9')
                     && line[i + 23] == ':')
                 {
                     line[i + 23] = '_';
@@ -669,6 +707,7 @@ enum struct DailyLogger
 /* ============================================================================
  * Path & Calendar Utility Stocks
  * ============================================================================ */
+
 /**
  * @brief Normalizes slashes and dot segments in a relative filesystem path.
  * @param rawPath Input path string.
@@ -738,6 +777,12 @@ stock bool DailyLog_IsProtectedRootDir(const char[] relDir)
         return true;
     }
 
+    /* Reject dot-segment traversal (..) anywhere in normalized relative path (CWE-22) */
+    if (StrEqual(norm, "..") || strncmp(norm, "../", 3) == 0 || StrContains(norm, "/..") != -1)
+    {
+        return true;
+    }
+
     return (strncmp(norm, "logs/", 5, false) != 0);
 }
 
@@ -746,8 +791,8 @@ stock bool DailyLog_IsProtectedRootDir(const char[] relDir)
  * @param segment Single directory name segment.
  * @return True if illegal characters are present, false otherwise.
  */
- stock bool DailyLog_HasInvalidFolderChars(const char[] segment)
-    {
+stock bool DailyLog_HasInvalidFolderChars(const char[] segment)
+{
     for (int i = 0; segment[i] != '\0'; i++)
     {
         switch (segment[i])
@@ -800,6 +845,7 @@ stock bool DailyLog_IsWindowsReservedName(const char[] segment)
 
     return false;
 }
+
 /**
  * @brief Converts a proleptic Gregorian civil date to days since the Unix epoch (1970-01-01).
  * @param year  Four-digit year (>= 1970).
@@ -835,6 +881,7 @@ stock int DailyLog_CivilDateToEpochDays(int year, int month, int day)
 
     return era * 146097 + doe - 719468;
 }
+
 /**
  * @brief Parses an 'LYYYYMMDD.log' filename into Unix epoch days.
  * @param filename Log filename formatted as 'LYYYYMMDD.log'.
@@ -842,6 +889,20 @@ stock int DailyLog_CivilDateToEpochDays(int year, int month, int day)
  */
 stock int DailyLog_ParseFilenameEpochDays(const char[] filename)
 {
+    /* Guard direct stock callers against short or non-numeric filenames */
+    if (strlen(filename) < 9)
+    {
+        return -1;
+    }
+
+    for (int i = 1; i <= 8; i++)
+    {
+        if (!IsCharNumeric(filename[i]))
+        {
+            return -1;
+        }
+    }
+
     int year  = (filename[1] - '0') * 1000
     + (filename[2] - '0') * 100
     + (filename[3] - '0') * 10
