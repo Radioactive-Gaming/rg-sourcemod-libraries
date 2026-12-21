@@ -540,6 +540,10 @@ enum struct DailyLogger
             this.logFilePath[0] = '\0';
             this.flushDegraded = true;
         }
+        else if (this.currentDate[0] != '\0')
+        {
+            this.RebuildLogPath();
+        }
     }
 
     /**
