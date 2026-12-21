@@ -925,6 +925,20 @@ stock int DailyLog_CivilDateToEpochDays(int year, int month, int day)
  */
 stock int DailyLog_ParseFilenameEpochDays(const char[] filename)
 {
+    /* Guard direct stock callers against short or non-numeric filenames */
+    if (strlen(filename) < 9)
+    {
+        return -1;
+    }
+
+    for (int i = 1; i <= 8; i++)
+    {
+        if (!IsCharNumeric(filename[i]))
+        {
+            return -1;
+        }
+    }
+
     int year  = (filename[1] - '0') * 1000
     + (filename[2] - '0') * 100
     + (filename[3] - '0') * 10
