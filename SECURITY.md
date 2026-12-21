@@ -4,11 +4,6 @@
 
 Only the `main` branch and latest tagged release of `rg-sourcemod-libraries` receive security patches.
 
-| Branch / Release | Supported |
-| :--- | :--- |
-| `main` (v1.0.x) | Yes |
-| Legacy `addons/` layout | No |
-
 ## Reporting a Vulnerability
 
 Please do not disclose security vulnerabilities in public GitHub issues or pull requests.
