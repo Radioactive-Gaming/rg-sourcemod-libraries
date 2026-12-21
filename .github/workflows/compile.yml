@@ -1,0 +1,86 @@
+# GitHub Actions workflow to validate and smoke-compile all shared SourcePawn 1.12 include libraries.
+# Runs strictly on GitHub-hosted ubuntu-latest runners without external runners.
+name: Verify SourceMod Libraries
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'src/scripting/**'
+      - 'scripts/**'
+      - 'Doxyfile'
+      - '.github/workflows/compile.yml'
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'src/scripting/**'
+      - 'scripts/**'
+      - 'Doxyfile'
+      - '.github/workflows/compile.yml'
+  workflow_dispatch:
+
+# Restrict GITHUB_TOKEN to read-only repository access (least-privilege security baseline).
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify Shared Libraries (SourceMod 1.12 64-bit)
+    # Enforce GitHub-hosted runner; external runners are prohibited by organization policy.
+    runs-on: ubuntu-latest
+
+    steps:
+      # Check out repository contents using the official GitHub first-party action.
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      # Download and extract only the 64-bit SourcePawn compiler (spcomp64) and official
+      # SourceMod 1.12 include headers from alliedmodders/sourcemod GitHub Releases.
+      - name: Download and extract SourceMod 1.12 compiler
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/sm
+          SM_112_TAG="$(gh release list --repo alliedmodders/sourcemod --limit 50 --json tagName --jq '[.[] | select(.tagName | startswith("1.12.0."))][0].tagName')"
+          if [ -z "${SM_112_TAG}" ] || [ "${SM_112_TAG}" = "null" ]; then
+            echo "Error: Unable to resolve a SourceMod 1.12.0 release tag from alliedmodders/sourcemod." >&2
+            exit 1
+          fi
+          echo "Downloading SourceMod ${SM_112_TAG} from GitHub Releases..."
+          gh release download "${SM_112_TAG}" \
+            --repo alliedmodders/sourcemod \
+            --pattern 'sourcemod-1.12.0-git*-linux.tar.gz' \
+            --output /tmp/sm/sourcemod.tar.gz
+          tar -xzf /tmp/sm/sourcemod.tar.gz -C /tmp/sm addons/sourcemod/scripting/spcomp64 addons/sourcemod/scripting/include
+          chmod +x /tmp/sm/addons/sourcemod/scripting/spcomp64
+
+      # Run scripts/build.sh to enforce Unix LF line endings and smoke-compile every .inc header
+      # with spcomp64 (--require-semicolons -O2 -E).
+      - name: Validate Unix LF and compile library headers
+        run: |
+          set -euo pipefail
+          ./scripts/build.sh --spcomp64 /tmp/sm/addons/sourcemod/scripting/spcomp64
+
+      # Install Doxygen from official Ubuntu repositories and verify Doxygen HTML generation.
+      - name: Generate and verify Doxygen HTML documentation
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends doxygen
+          doxygen Doxyfile
+
+          if [ ! -s "build/docs/html/index.html" ]; then
+            echo "Error: Doxygen failed to generate build/docs/html/index.html." >&2
+            exit 1
+          fi
+
+      # Upload generated Doxygen HTML documentation as a build artifact.
+      - name: Upload Doxygen HTML documentation artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: rg-sourcemod-libraries-doxygen-html
+          path: build/docs/html/
+          if-no-files-found: error
