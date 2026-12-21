@@ -53,6 +53,8 @@
 #define DISCORD_MAX_FIELD_NAME_LENGTH  256     /**< Discord embed field name character limit. */
 #define DISCORD_MAX_FIELD_VAL_LENGTH   1024    /**< Discord embed field value character limit. */
 #define DISCORD_MAX_FOOTER_LENGTH      2048    /**< Discord embed footer text character limit. */
+#define DISCORD_MAX_EMBED_FIELDS       25      /**< Discord maximum fields per embed object. */
+#define DISCORD_MAX_EMBED_TOTAL        6000    /**< Discord combined embed character limit. */
 
 /**
  * @brief Trims a trailing incomplete multi-byte UTF-8 sequence at endIdx.
@@ -207,9 +209,16 @@ stock void Discord_EscapeMarkdown(const char[] input, char[] output, int maxlen)
  * @param name   Field header name.
  * @param value  Field body text.
  * @param inline True to render the field inline with adjacent fields.
+ * @return True if the field was appended, false if fields is null or at the 25-field limit.
  */
-stock void Discord_AddEmbedField(JSONArray fields, const char[] name, const char[] value, bool inline)
+stock bool Discord_AddEmbedField(JSONArray fields, const char[] name, const char[] value, bool inline)
 {
+    /* Guard null handle and enforce Discord's 25-field per-embed limit */
+    if (fields == null || fields.Length >= DISCORD_MAX_EMBED_FIELDS)
+    {
+        return false;
+    }
+
     /* Clamp field name and value to Discord API limits on valid UTF-8 boundaries */
     char safeName[DISCORD_MAX_FIELD_NAME_LENGTH + 1];
     char safeValue[DISCORD_MAX_FIELD_VAL_LENGTH + 1];
@@ -222,6 +231,8 @@ stock void Discord_AddEmbedField(JSONArray fields, const char[] name, const char
     field.SetBool("inline", inline);
     fields.Push(field);
     delete field;
+
+    return true;
 }
 
 /**
@@ -302,6 +313,7 @@ stock JSONObject Discord_BuildEmbedPayload(
 
     char safeTitle[DISCORD_MAX_TITLE_LENGTH + 1];
     Discord_CopyClampedUtf8(title, safeTitle, sizeof(safeTitle));
+    int embedCharBudget = DISCORD_MAX_EMBED_TOTAL - strlen(safeTitle);
 
     JSONObject jEmbed = new JSONObject();
     jEmbed.SetString("title", safeTitle);
@@ -316,6 +328,7 @@ stock JSONObject Discord_BuildEmbedPayload(
         /* Clamp footer text to Discord's 2048-byte limit on a valid UTF-8 boundary */
         char safeFooter[DISCORD_MAX_FOOTER_LENGTH + 1];
         Discord_CopyClampedUtf8(footerText, safeFooter, sizeof(safeFooter));
+        embedCharBudget -= strlen(safeFooter);
         JSONObject jFooter = new JSONObject();
         jFooter.SetString("text", safeFooter);
         jEmbed.Set("footer", jFooter);
@@ -331,18 +344,43 @@ stock JSONObject Discord_BuildEmbedPayload(
         delete jThumb;
     }
 
-    if (description[0] != '\0')
-    {
-        /* Clamp embed description to Discord's 4096-byte limit on a valid UTF-8 boundary */
-        char safeDesc[DISCORD_MAX_DESC_LENGTH + 1];
-        Discord_CopyClampedUtf8(description, safeDesc, sizeof(safeDesc));
-        jEmbed.SetString("description", safeDesc);
-    }
-
     if (fields != null)
     {
+        /* Account for field name/value character lengths toward Discord's 6000-char embed limit */
+        int fieldCount = fields.Length;
+        if (fieldCount > DISCORD_MAX_EMBED_FIELDS)
+        {
+            fieldCount = DISCORD_MAX_EMBED_FIELDS;
+        }
+        char tmpName[DISCORD_MAX_FIELD_NAME_LENGTH + 1];
+        char tmpVal[DISCORD_MAX_FIELD_VAL_LENGTH + 1];
+        for (int i = 0; i < fieldCount; i++)
+        {
+            JSONObject item = view_as<JSONObject>(fields.Get(i));
+            if (item != null)
+            {
+                if (item.GetString("name", tmpName, sizeof(tmpName)))
+                {
+                    embedCharBudget -= strlen(tmpName);
+                }
+                if (item.GetString("value", tmpVal, sizeof(tmpVal)))
+                {
+                    embedCharBudget -= strlen(tmpVal);
+                }
+                delete item;
+            }
+        }
         jEmbed.Set("fields", fields);
         delete fields;
+    }
+
+    if (description[0] != '\0' && embedCharBudget > 0)
+    {
+        /* Clamp description to the smaller of 4096 chars and remaining 6000-char embed budget */
+        int maxDesc = (embedCharBudget < DISCORD_MAX_DESC_LENGTH) ? embedCharBudget : DISCORD_MAX_DESC_LENGTH;
+        char safeDesc[DISCORD_MAX_DESC_LENGTH + 1];
+        Discord_CopyClampedUtf8(description, safeDesc, maxDesc + 1);
+        jEmbed.SetString("description", safeDesc);
     }
 
     JSONArray jEmbeds = new JSONArray();
