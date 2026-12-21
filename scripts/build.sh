@@ -117,31 +117,32 @@ if [ -z "${SPCOMP}" ]; then
     echo "==> spcomp64 not found locally; resolving latest SourceMod 1.12 Linux release..."
     SM_GH_BASE="https://github.com"
     SM_DROP_BASE="https://alliedmods.net"
-    LATEST_TAG=""
-    if command -v curl >/dev/null 2>&1; then
-        LATEST_EFFECTIVE_URL="$(curl -fsSLI -o /dev/null -w '%{url_effective}' "${SM_GH_BASE}/latest" || true)"
-        LATEST_TAG="$(printf '%s\n' "${LATEST_EFFECTIVE_URL}" | sed -nE 's#.*/tag/(1\.12\.[0-9]+\.[0-9]+)$#\1#p')"
+    SM_ARCHIVE=""
+
+    # Query AlliedModders' official 1.12 drop pointer first so 1.13+ releases are never selected.
+    SM_POINTER_FILE="${SM_CACHE_DIR}/sourcemod-latest-linux"
+    if fetch_url "${SM_DROP_BASE}/sourcemod-latest-linux" "${SM_POINTER_FILE}" 2>/dev/null; then
+        SM_ARCHIVE="$(tr -d '[:space:]' < "${SM_POINTER_FILE}")"
     fi
 
-    if [ -n "${LATEST_TAG}" ]; then
-        SM_BUILD_NUM="${LATEST_TAG##*.}"
-        SM_ARCHIVE="sourcemod-1.12.0-git${SM_BUILD_NUM}-linux.tar.gz"
-        SM_URL="${SM_GH_BASE}/download/${LATEST_TAG}/${SM_ARCHIVE}"
-    else
-        SM_POINTER_FILE="${SM_CACHE_DIR}/sourcemod-latest-linux"
-        fetch_url "${SM_DROP_BASE}/sourcemod-latest-linux" "${SM_POINTER_FILE}"
-        SM_ARCHIVE="$(tr -d '[:space:]' < "${SM_POINTER_FILE}")"
-        if ! printf '%s\n' "${SM_ARCHIVE}" | grep -Eq '^sourcemod-1\.12\.[0-9]+-git[0-9]+-linux\.tar\.gz$'; then
-            echo "Error: Failed to resolve valid SourceMod 1.12 Linux archive name." >&2
-            exit 1
-        fi
+    # Fallback to GitHub Releases API for alliedmodders/sourcemod filtered to 1.12.0.XXXX tags.
+    if ! printf '%s\n' "${SM_ARCHIVE}" | grep -Eq '^sourcemod-1\.12\.[0-9]+-git[0-9]+-linux\.tar\.gz$'; then
+        SM_RELEASES_JSON="${SM_CACHE_DIR}/releases.json"
+        fetch_url "https://github.com" "${SM_RELEASES_JSON}"
+        SM_ARCHIVE="$(grep -oE 'sourcemod-1\.12\.[0-9]+-git[0-9]+-linux\.tar\.gz' "${SM_RELEASES_JSON}" | head -n 1 || true)"
+    fi
+
+    if ! printf '%s\n' "${SM_ARCHIVE}" | grep -Eq '^sourcemod-1\.12\.[0-9]+-git[0-9]+-linux\.tar\.gz$'; then
+        echo "Error: Failed to resolve valid SourceMod 1.12 Linux archive name." >&2
+        exit 1
+    fi
+
         SM_BUILD_NUM="$(printf '%s\n' "${SM_ARCHIVE}" | sed -nE 's/^sourcemod-1\.12\.[0-9]+-git([0-9]+)-linux\.tar\.gz$/\1/p')"
         if [ -n "${SM_BUILD_NUM}" ]; then
             SM_URL="${SM_GH_BASE}/download/1.12.0.${SM_BUILD_NUM}/${SM_ARCHIVE}"
         else
             SM_URL="${SM_DROP_BASE}/${SM_ARCHIVE}"
         fi
-    fi
 
     SM_EXTRACT_DIR="${SM_CACHE_DIR}/${SM_ARCHIVE%.tar.gz}"
     if [ ! -x "${SM_EXTRACT_DIR}/addons/sourcemod/scripting/spcomp64" ]; then
