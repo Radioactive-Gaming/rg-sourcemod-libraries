@@ -47,6 +47,126 @@
     #define DISCORD_MAX_URL_LENGTH     512     /**< Maximum buffer size for Discord webhook URLs. */
 #endif
 
+#define DISCORD_MAX_TITLE_LENGTH       256     /**< Discord embed title character limit. */
+#define DISCORD_MAX_DESC_LENGTH        4096    /**< Discord embed description character limit. */
+#define DISCORD_MAX_FIELD_NAME_LENGTH  256     /**< Discord embed field name character limit. */
+#define DISCORD_MAX_FIELD_VAL_LENGTH   1024    /**< Discord embed field value character limit. */
+
+/**
+ * @brief Trims a trailing incomplete multi-byte UTF-8 sequence at endIdx.
+ *
+ * @param buffer Null-terminated UTF-8 string buffer.
+ * @param endIdx Index of the null terminator.
+ */
+stock void Discord_TrimIncompleteUtf8(char[] buffer, int endIdx)
+{
+    if (endIdx <= 0)
+    {
+        return;
+    }
+
+    int i = endIdx - 1;
+    while (i > 0 && (view_as<int>(buffer[i]) & 0xC0) == 0x80)
+    {
+        i--;
+    }
+
+    int lead = view_as<int>(buffer[i]) & 0xFF;
+    if ((lead & 0x80) == 0)
+    {
+        return;
+    }
+
+    int expectedLen = 1;
+    if ((lead & 0xE0) == 0xC0)
+    {
+        expectedLen = 2;
+    }
+    else if ((lead & 0xF0) == 0xE0)
+    {
+        expectedLen = 3;
+    }
+    else if ((lead & 0xF8) == 0xF0)
+    {
+        expectedLen = 4;
+    }
+
+    if ((endIdx - i) < expectedLen)
+    {
+        buffer[i] = '\0';
+    }
+}
+
+/**
+ * @brief Copies a UTF-8 string into a bounded buffer without splitting multi-byte sequences.
+ *
+ * @param src    Source UTF-8 string.
+ * @param dest   Destination buffer.
+ * @param maxlen Maximum destination buffer size including null terminator.
+ */
+stock void Discord_CopyClampedUtf8(const char[] src, char[] dest, int maxlen)
+{
+    if (maxlen <= 0)
+    {
+        return;
+    }
+
+    int copied = strcopy(dest, maxlen, src);
+    if (copied >= maxlen - 1)
+    {
+        Discord_TrimIncompleteUtf8(dest, maxlen - 1);
+    }
+}
+
+/**
+ * @brief Validates that a string is a well-formed numeric Discord Snowflake ID (17-20 digits).
+ *
+ * @param snowflake Candidate Snowflake string.
+ * @return True if valid 17-20 digit ASCII number, false otherwise.
+ */
+stock bool Discord_IsValidSnowflake(const char[] snowflake)
+{
+    int len = strlen(snowflake);
+    if (len < 17 || len > 20)
+    {
+        return false;
+    }
+
+    for (int i = 0; i < len; i++)
+    {
+        if (snowflake[i] < '0' || snowflake[i] > '9')
+        {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+/**
+ * @brief Validates that a Discord webhook URL uses HTTPS and contains no whitespace.
+ *
+ * @param webhookUrl Candidate webhook URL.
+ * @return True if the URL starts with https:// and has a non-empty host, false otherwise.
+ */
+stock bool Discord_IsValidWebhookUrl(const char[] webhookUrl)
+{
+    if (strncmp(webhookUrl, "https://", 8, false) != 0 || webhookUrl[8] == '\0')
+    {
+        return false;
+    }
+
+    for (int i = 8; webhookUrl[i] != '\0'; i++)
+    {
+        if (webhookUrl[i] <= '\x20' || webhookUrl[i] == '\x7F')
+        {
+            return false;
+        }
+    }
+
+    return true;
+}
+
 /**
  * @brief Escapes Discord Markdown formatting characters in untrusted player text.
  *
@@ -68,6 +188,8 @@ stock void Discord_EscapeMarkdown(const char[] input, char[] output, int maxlen)
     ReplaceString(output, maxlen, "~", "\\~");
     ReplaceString(output, maxlen, "|", "\\|");
     ReplaceString(output, maxlen, "`", "'");
+    /* Preserve valid UTF-8 boundaries if expansion truncated at maxlen - 1 */
+    Discord_TrimIncompleteUtf8(output, strlen(output));
 }
 
 /**
@@ -80,9 +202,15 @@ stock void Discord_EscapeMarkdown(const char[] input, char[] output, int maxlen)
  */
 stock void Discord_AddEmbedField(JSONArray fields, const char[] name, const char[] value, bool inline)
 {
+    /* Clamp field name and value to Discord API limits on valid UTF-8 boundaries */
+    char safeName[DISCORD_MAX_FIELD_NAME_LENGTH + 1];
+    char safeValue[DISCORD_MAX_FIELD_VAL_LENGTH + 1];
+    Discord_CopyClampedUtf8(name, safeName, sizeof(safeName));
+    Discord_CopyClampedUtf8(value, safeValue, sizeof(safeValue));
+
     JSONObject field = new JSONObject();
-    field.SetString("name", name);
-    field.SetString("value", value);
+    field.SetString("name", safeName);
+    field.SetString("value", safeValue);
     field.SetBool("inline", inline);
     fields.Push(field);
     delete field;
@@ -125,7 +253,8 @@ stock JSONObject Discord_BuildEmbedPayload(
     JSONArray jParse = new JSONArray();
     jAllowed.Set("parse", jParse);
 
-    if (pingRoleId[0] != '\0')
+    /* Only allow well-formed numeric Discord Snowflake IDs in allowed_mentions.roles */
+    if (pingRoleId[0] != '\0' && Discord_IsValidSnowflake(pingRoleId))
     {
         JSONArray jRoles = new JSONArray();
         jRoles.PushString(pingRoleId);
@@ -137,8 +266,11 @@ stock JSONObject Discord_BuildEmbedPayload(
     delete jParse;
     delete jAllowed;
 
+    char safeTitle[DISCORD_MAX_TITLE_LENGTH + 1];
+    Discord_CopyClampedUtf8(title, safeTitle, sizeof(safeTitle));
+
     JSONObject jEmbed = new JSONObject();
-    jEmbed.SetString("title", title);
+    jEmbed.SetString("title", safeTitle);
     jEmbed.SetInt("color", color);
 
     char isoTime[32];
@@ -163,7 +295,10 @@ stock JSONObject Discord_BuildEmbedPayload(
 
     if (description[0] != '\0')
     {
-        jEmbed.SetString("description", description);
+        /* Clamp embed description to Discord's 4096-byte limit on a valid UTF-8 boundary */
+        char safeDesc[DISCORD_MAX_DESC_LENGTH + 1];
+        Discord_CopyClampedUtf8(description, safeDesc, sizeof(safeDesc));
+        jEmbed.SetString("description", safeDesc);
     }
 
     if (fields != null)
@@ -199,8 +334,10 @@ stock void Discord_PostWebhook(
     bool wait = false
 )
 {
-    if (webhookUrl[0] == '\0')
+    /* Reject empty or non-HTTPS URLs to prevent cleartext token leakage and SSRF */
+    if (!Discord_IsValidWebhookUrl(webhookUrl))
     {
+        LogError("Discord_PostWebhook rejected invalid or non-HTTPS webhook URL.");
         delete payload;
 
         return;
@@ -248,8 +385,10 @@ stock void Discord_PatchWebhookMessage(
     any data = 0
 )
 {
-    if (webhookUrl[0] == '\0' || messageId[0] == '\0')
+    /* Require HTTPS webhook URL and strict numeric Snowflake messageId to prevent path injection */
+    if (!Discord_IsValidWebhookUrl(webhookUrl) || !Discord_IsValidSnowflake(messageId))
     {
+        LogError("Discord_PatchWebhookMessage rejected invalid webhook URL or message Snowflake ID.");
         delete payload;
 
         return;
