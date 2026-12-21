@@ -292,14 +292,18 @@ stock JSONObject Discord_BuildEmbedPayload(
         {
             strcopy(combinedContent, sizeof(combinedContent), mentionTag);
         }
-        else if (StrContains(content, mentionTag) == 0)
-        {
-            Discord_CopyClampedUtf8(content, combinedContent, sizeof(combinedContent));
-        }
         else
         {
-            FormatEx(combinedContent, sizeof(combinedContent), "%s %s", mentionTag, content);
-            Discord_TrimIncompleteUtf8(combinedContent, strlen(combinedContent));
+            int tagPos = StrContains(content, mentionTag);
+            if (tagPos != -1 && (tagPos + strlen(mentionTag)) <= DISCORD_MAX_CONTENT_LENGTH)
+            {
+                Discord_CopyClampedUtf8(content, combinedContent, sizeof(combinedContent));
+            }
+            else
+            {
+                FormatEx(combinedContent, sizeof(combinedContent), "%s %s", mentionTag, content);
+                Discord_TrimIncompleteUtf8(combinedContent, strlen(combinedContent));
+            }
         }
         jPayload.SetString("content", combinedContent);
     }
