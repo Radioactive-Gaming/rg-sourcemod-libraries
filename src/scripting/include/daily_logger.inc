@@ -352,22 +352,6 @@ enum struct DailyLogger
 
             if (len == 13 && filename[0] == 'L' && StrEqual(filename[9], ".log"))
             {
-                bool isDateDigits = true;
-
-                for (int i = 1; i <= 8; i++)
-                {
-                    if (!IsCharNumeric(filename[i]))
-                    {
-                        isDateDigits = false;
-                        break;
-                    }
-                }
-
-                if (!isDateDigits)
-                {
-                    continue;
-                }
-
                 strcopy(filepath[dirLen], sizeof(filepath) - dirLen, filename);
 
                 if (StrEqual(filepath, this.logFilePath, false))
@@ -376,7 +360,12 @@ enum struct DailyLogger
                 }
 
                 bool isExpired = false;
+                /* DailyLog_ParseFilenameEpochDays validates all 8 YYYYMMDD digits and calendar bounds */
                 int fileEpochDays = DailyLog_ParseFilenameEpochDays(filename);
+                if (fileEpochDays <= 0)
+                {
+                    continue;
+                }
 
                 /* Use authoritative filename calendar date when valid; only fall back to
                  * filesystem ctime when calendar parsing fails so ctime skew never deletes active logs. */
@@ -632,8 +621,7 @@ enum struct DailyLogger
         int lineLen = 24 + strcopy(line[24], sizeof(line) - 24, message);
         if (lineLen >= sizeof(line) - 1)
         {
-            DailyLog_TrimIncompleteUtf8(line, 24, sizeof(line) - 1);
-            lineLen = strlen(line);
+            lineLen = DailyLog_TrimIncompleteUtf8(line, 24, sizeof(line) - 1);
         }
 
         for (int i = 24; i < lineLen; i++)
@@ -760,12 +748,13 @@ enum struct DailyLogger
  * @param buffer   Null-terminated UTF-8 string buffer.
  * @param startIdx Minimum index to inspect.
  * @param endIdx   Index of the null terminator.
+ * @return Final null-terminator index after any incomplete UTF-8 sequence is trimmed.
  */
-stock void DailyLog_TrimIncompleteUtf8(char[] buffer, int startIdx, int endIdx)
+stock int DailyLog_TrimIncompleteUtf8(char[] buffer, int startIdx, int endIdx)
 {
     if (endIdx <= startIdx)
     {
-        return;
+        return (endIdx > 0) ? endIdx : 0;
     }
 
     int i = endIdx - 1;
@@ -777,7 +766,7 @@ stock void DailyLog_TrimIncompleteUtf8(char[] buffer, int startIdx, int endIdx)
     int lead = view_as<int>(buffer[i]) & 0xFF;
     if ((lead & 0x80) == 0)
     {
-        return;
+        return endIdx;
     }
 
     int expectedLen = 1;
@@ -797,7 +786,10 @@ stock void DailyLog_TrimIncompleteUtf8(char[] buffer, int startIdx, int endIdx)
     if ((endIdx - i) < expectedLen)
     {
         buffer[i] = '\0';
+        return i;
     }
+
+    return endIdx;
 }
 
 /**
