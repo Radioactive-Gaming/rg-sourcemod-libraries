@@ -27,16 +27,20 @@
  *                                    .-----:
  *
  *
- * @file daily_logger.inc
+ * @file rg_daily_logger.inc
  * @brief Reusable daily rotating file logger with path confinement, retention cleanup,
  *        mid-line timestamp anti-spoofing, and buffered disk I/O for SourceMod 1.12+.
+ *
+ * Copyright (C) Radioactive Gaming
+ * License: GPL-3.0-or-later
  */
 
-#if defined _daily_logger_included
+#if defined _rg_daily_logger_included
  #endinput
 #endif
-#define _daily_logger_included /**< Include guard for daily_logger.inc. */
+#define _rg_daily_logger_included /**< Include guard for rg_daily_logger.inc. */
 
+#include <rg_utf8>
 #include <sourcemod>
 
 #if !defined DAILY_LOG_MAX_LINE_LENGTH
@@ -92,7 +96,6 @@ enum struct DailyLogger
         this.UpdateLogDirectory(logDirConVar);
         this.UpdateDateAndPaths(false);
     }
-
 
     /**
      * @brief Closes and frees all active handles and resets logger state fields.
@@ -531,7 +534,6 @@ enum struct DailyLogger
 
             strcopy(this.logDir, sizeof(this.logDir), fallback);
         }
-
         else
         {
             strcopy(this.logDir, sizeof(this.logDir), cleanDir);
@@ -604,7 +606,7 @@ enum struct DailyLogger
     /**
      * @brief Formats and writes a sanitized timestamped line to the active daily log file.
      *
-     * Strips ASCII control characters and neutralizes forged mid-line SourceMod timestamps.
+     * Strips ASCII/Unicode control characters and neutralizes forged mid-line SourceMod timestamps.
      *
      * @param message Formatted log payload without leading timestamp.
      * @return True if the line was written to disk, false if fallback logging is required.
@@ -621,53 +623,17 @@ enum struct DailyLogger
         int lineLen = 24 + strcopy(line[24], sizeof(line) - 24, message);
         if (lineLen >= sizeof(line) - 1)
         {
-            lineLen = DailyLog_TrimIncompleteUtf8(line, 24, sizeof(line) - 1);
+            lineLen = RG_Utf8_TrimIncomplete(line, 24, sizeof(line) - 1);
         }
 
-        for (int i = 24; i < lineLen; i++)
-        {
-            int byteVal = view_as<int>(line[i]) & 0xFF;
+        /* Neutralize ASCII controls, UTF-8 C1 controls, line separators, and Bidi overrides */
+        RG_Utf8_NeutralizeControls(line, 24, lineLen);
 
-            if ((byteVal > 0x00 && byteVal < 0x20) || byteVal == 0x7F)
+        /* Neutralize forged mid-line SourceMod timestamps ('L MM/DD/YYYY - HH:MM:SS:') */
+        for (int i = 24; i + 23 < lineLen; i++)
+        {
+            if ((line[i] == 'L' || line[i] == 'l') && line[i + 1] == ' ')
             {
-                line[i] = ' ';
-            }
-            /* Neutralize UTF-8 C1 control characters (U+0080..U+009F, e.g. NEL U+0085)
-             * so SIEM log collectors cannot treat them as record/line delimiters. */
-            else if (byteVal == 0xC2 && i + 1 < lineLen)
-            {
-                int nextByte = view_as<int>(line[i + 1]) & 0xFF;
-                if (nextByte >= 0x80 && nextByte <= 0x9F)
-                {
-                    line[i] = ' ';
-                    line[i + 1] = ' ';
-                    i++;
-                }
-            }
-            /* Neutralize UTF-8 Line/Paragraph Separators (U+2028..U+2029) and Bidi Overrides (U+202A..U+202E) */
-            else if (byteVal == 0xE2 && i + 2 < lineLen)
-            {
-                int b2 = view_as<int>(line[i + 1]) & 0xFF;
-                int b3 = view_as<int>(line[i + 2]) & 0xFF;
-                if (b2 == 0x80 && (b3 >= 0xA8 && b3 <= 0xAE))
-                {
-                    line[i] = ' ';
-                    line[i + 1] = ' ';
-                    line[i + 2] = ' ';
-                    i += 2;
-                }
-                /* Neutralize UTF-8 Directional Isolates (U+2066..U+2069) to prevent log spoofing */
-                else if (b2 == 0x81 && (b3 >= 0xA6 && b3 <= 0xA9))
-                {
-                    line[i] = ' ';
-                    line[i + 1] = ' ';
-                    line[i + 2] = ' ';
-                    i += 2;
-                }
-            }
-            else if ((byteVal == 'L' || byteVal == 'l') && i + 23 < lineLen && line[i + 1] == ' ')
-            {
-                /* Use inline ASCII digit checks instead of IsCharNumeric() native calls in hot loop */
                 if (('0' <= line[i + 2] && line[i + 2] <= '9') && ('0' <= line[i + 3] && line[i + 3] <= '9')
                     && line[i + 4] == '/'
                     && ('0' <= line[i + 5] && line[i + 5] <= '9') && ('0' <= line[i + 6] && line[i + 6] <= '9')
@@ -741,56 +707,6 @@ enum struct DailyLogger
 /* ============================================================================
  * Path & Calendar Utility Stocks
  * ============================================================================ */
-
-/**
- * @brief Trims a trailing incomplete multi-byte UTF-8 sequence at endIdx.
- *
- * @param buffer   Null-terminated UTF-8 string buffer.
- * @param startIdx Minimum index to inspect.
- * @param endIdx   Index of the null terminator.
- * @return Final null-terminator index after any incomplete UTF-8 sequence is trimmed.
- */
-stock int DailyLog_TrimIncompleteUtf8(char[] buffer, int startIdx, int endIdx)
-{
-    if (endIdx <= startIdx)
-    {
-        return (endIdx > 0) ? endIdx : 0;
-    }
-
-    int i = endIdx - 1;
-    while (i > startIdx && (view_as<int>(buffer[i]) & 0xC0) == 0x80)
-    {
-        i--;
-    }
-
-    int lead = view_as<int>(buffer[i]) & 0xFF;
-    if ((lead & 0x80) == 0)
-    {
-        return endIdx;
-    }
-
-    int expectedLen = 1;
-    if ((lead & 0xE0) == 0xC0)
-    {
-        expectedLen = 2;
-    }
-    else if ((lead & 0xF0) == 0xE0)
-    {
-        expectedLen = 3;
-    }
-    else if ((lead & 0xF8) == 0xF0)
-    {
-        expectedLen = 4;
-    }
-
-    if ((endIdx - i) < expectedLen)
-    {
-        buffer[i] = '\0';
-        return i;
-    }
-
-    return endIdx;
-}
 
 /**
  * @brief Normalizes slashes and dot segments in a relative filesystem path.
@@ -875,8 +791,8 @@ stock bool DailyLog_IsProtectedRootDir(const char[] relDir)
  * @param segment Single directory name segment.
  * @return True if illegal characters are present, false otherwise.
  */
- stock bool DailyLog_HasInvalidFolderChars(const char[] segment)
-    {
+stock bool DailyLog_HasInvalidFolderChars(const char[] segment)
+{
     for (int i = 0; segment[i] != '\0'; i++)
     {
         switch (segment[i])
@@ -929,6 +845,7 @@ stock bool DailyLog_IsWindowsReservedName(const char[] segment)
 
     return false;
 }
+
 /**
  * @brief Converts a proleptic Gregorian civil date to days since the Unix epoch (1970-01-01).
  * @param year  Four-digit year (>= 1970).
@@ -964,6 +881,7 @@ stock int DailyLog_CivilDateToEpochDays(int year, int month, int day)
 
     return era * 146097 + doe - 719468;
 }
+
 /**
  * @brief Parses an 'LYYYYMMDD.log' filename into Unix epoch days.
  * @param filename Log filename formatted as 'LYYYYMMDD.log'.
