@@ -291,17 +291,50 @@ stock bool Discord_IsValidWebhookUrl(const char[] webhookUrl)
  */
 stock void Discord_EscapeMarkdown(const char[] input, char[] output, int maxlen)
 {
-    strcopy(output, maxlen, input);
-    ReplaceString(output, maxlen, "\\", "\\\\");
-    ReplaceString(output, maxlen, "[", "\\[");
-    ReplaceString(output, maxlen, "]", "\\]");
-    ReplaceString(output, maxlen, "*", "\\*");
-    ReplaceString(output, maxlen, "_", "\\_");
-    ReplaceString(output, maxlen, "~", "\\~");
-    ReplaceString(output, maxlen, "|", "\\|");
-    ReplaceString(output, maxlen, "`", "'");
+    if (maxlen <= 0)
+    {
+        return;
+    }
+
+    int outIdx = 0;
+    int maxWrite = maxlen - 1;
+
+    /* Single-pass O(N) Markdown escaping avoids 8 redundant full-buffer ReplaceString scans */
+    for (int i = 0; input[i] != '\0' && outIdx < maxWrite; i++)
+    {
+        char ch = input[i];
+        switch (ch)
+        {
+            case '\\', '[', ']', '*', '_', '~', '|':
+            {
+                if (outIdx + 2 > maxWrite)
+                {
+                    break;
+                }
+                output[outIdx++] = '\\';
+                output[outIdx++] = ch;
+            }
+            case '`':
+            {
+                output[outIdx++] = '\'';
+            }
+            default:
+            {
+                output[outIdx++] = ch;
+            }
+        }
+
+        if ((ch == '\\' || ch == '[' || ch == ']' || ch == '*' || ch == '_' || ch == '~' || ch == '|')
+            && outIdx + 2 > maxWrite && input[i] != '\0' && output[outIdx - 1] != ch)
+        {
+            break;
+        }
+    }
+
+    output[outIdx] = '\0';
+
     /* Preserve valid UTF-8 boundaries if expansion truncated at maxlen - 1 */
-    Discord_TrimIncompleteUtf8(output, strlen(output));
+    Discord_TrimIncompleteUtf8(output, outIdx);
 }
 
 /**
