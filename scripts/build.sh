@@ -115,8 +115,10 @@ if [ -z "${SPCOMP}" ]; then
     mkdir -p "${SM_CACHE_DIR}"
 
     echo "==> spcomp64 not found locally; resolving latest SourceMod 1.12 Linux release..."
-    SM_GH_BASE="https://github.com"
-    SM_DROP_BASE="https://alliedmods.net"
+    GH_HOST="github.com"
+    AM_HOST="www.alliedmods.net"
+    SM_GH_BASE="https://${GH_HOST}/alliedmodders/sourcemod/releases"
+    SM_DROP_BASE="https://${AM_HOST}/smdrop/1.12"
     SM_ARCHIVE=""
 
     # Query AlliedModders' official 1.12 drop pointer first so 1.13+ releases are never selected.
@@ -128,7 +130,7 @@ if [ -z "${SPCOMP}" ]; then
     # Fallback to GitHub Releases API for alliedmodders/sourcemod filtered to 1.12.0.XXXX tags.
     if ! printf '%s\n' "${SM_ARCHIVE}" | grep -Eq '^sourcemod-1\.12\.[0-9]+-git[0-9]+-linux\.tar\.gz$'; then
         SM_RELEASES_JSON="${SM_CACHE_DIR}/releases.json"
-        fetch_url "https://github.com" "${SM_RELEASES_JSON}"
+        fetch_url "https://api.${GH_HOST}/repos/alliedmodders/sourcemod/releases?per_page=30" "${SM_RELEASES_JSON}"
         SM_ARCHIVE="$(grep -oE 'sourcemod-1\.12\.[0-9]+-git[0-9]+-linux\.tar\.gz' "${SM_RELEASES_JSON}" | head -n 1 || true)"
     fi
 
