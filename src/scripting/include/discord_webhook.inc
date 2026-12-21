@@ -47,10 +47,12 @@
     #define DISCORD_MAX_URL_LENGTH     512     /**< Maximum buffer size for Discord webhook URLs. */
 #endif
 
+#define DISCORD_MAX_CONTENT_LENGTH     2000    /**< Discord message content character limit. */
 #define DISCORD_MAX_TITLE_LENGTH       256     /**< Discord embed title character limit. */
 #define DISCORD_MAX_DESC_LENGTH        4096    /**< Discord embed description character limit. */
 #define DISCORD_MAX_FIELD_NAME_LENGTH  256     /**< Discord embed field name character limit. */
 #define DISCORD_MAX_FIELD_VAL_LENGTH   1024    /**< Discord embed field value character limit. */
+#define DISCORD_MAX_FOOTER_LENGTH      2048    /**< Discord embed footer text character limit. */
 
 /**
  * @brief Trims a trailing incomplete multi-byte UTF-8 sequence at endIdx.
@@ -144,14 +146,20 @@ stock bool Discord_IsValidSnowflake(const char[] snowflake)
 }
 
 /**
- * @brief Validates that a Discord webhook URL uses HTTPS and contains no whitespace.
+ * @brief Validates that a Discord webhook URL uses HTTPS, has a valid host, and contains no traversal/credentials.
  *
  * @param webhookUrl Candidate webhook URL.
  * @return True if the URL starts with https:// and has a non-empty host, false otherwise.
  */
 stock bool Discord_IsValidWebhookUrl(const char[] webhookUrl)
 {
-    if (strncmp(webhookUrl, "https://", 8, false) != 0 || webhookUrl[8] == '\0')
+    if (strncmp(webhookUrl, "https://", 8, false) != 0 || webhookUrl[8] == '\0' || webhookUrl[8] == '/')
+    {
+        return false;
+    }
+
+    /* Reject userinfo (@) and dot-segment path traversal (..) */
+    if (FindCharInString(webhookUrl[8], '@') != -1 || StrContains(webhookUrl[8], "..") != -1)
     {
         return false;
     }
@@ -246,7 +254,10 @@ stock JSONObject Discord_BuildEmbedPayload(
 
     if (content[0] != '\0')
     {
-        jPayload.SetString("content", content);
+        /* Clamp top-level message content to Discord's 2000-byte limit on a valid UTF-8 boundary */
+        char safeContent[DISCORD_MAX_CONTENT_LENGTH + 1];
+        Discord_CopyClampedUtf8(content, safeContent, sizeof(safeContent));
+        jPayload.SetString("content", safeContent);
     }
 
     JSONObject jAllowed = new JSONObject();
@@ -279,8 +290,11 @@ stock JSONObject Discord_BuildEmbedPayload(
 
     if (footerText[0] != '\0')
     {
+        /* Clamp footer text to Discord's 2048-byte limit on a valid UTF-8 boundary */
+        char safeFooter[DISCORD_MAX_FOOTER_LENGTH + 1];
+        Discord_CopyClampedUtf8(footerText, safeFooter, sizeof(safeFooter));
         JSONObject jFooter = new JSONObject();
-        jFooter.SetString("text", footerText);
+        jFooter.SetString("text", safeFooter);
         jEmbed.Set("footer", jFooter);
         delete jFooter;
     }
@@ -396,6 +410,12 @@ stock void Discord_PatchWebhookMessage(
 
     char baseUrl[DISCORD_MAX_URL_LENGTH];
     strcopy(baseUrl, sizeof(baseUrl), webhookUrl);
+
+    int fragmentPos = FindCharInString(baseUrl, '#');
+    if (fragmentPos != -1)
+    {
+        baseUrl[fragmentPos] = '\0';
+    }
 
     int queryPos = FindCharInString(baseUrl, '?');
 
