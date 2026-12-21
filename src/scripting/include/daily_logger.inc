@@ -99,7 +99,8 @@ enum struct DailyLogger
      */
     void Reset()
     {
-        delete this.logFile;
+        /* Flush any dirty buffered log lines to disk before closing handles */
+        this.CloseLogFile();
         delete this.flushTimer;
         delete this.prevLogDirs;
 
@@ -678,18 +679,19 @@ enum struct DailyLogger
             }
             else if ((byteVal == 'L' || byteVal == 'l') && i + 23 < lineLen && line[i + 1] == ' ')
             {
-                if (IsCharNumeric(line[i + 2]) && IsCharNumeric(line[i + 3])
+                /* Use inline ASCII digit checks instead of IsCharNumeric() native calls in hot loop */
+                if (('0' <= line[i + 2] && line[i + 2] <= '9') && ('0' <= line[i + 3] && line[i + 3] <= '9')
                     && line[i + 4] == '/'
-                    && IsCharNumeric(line[i + 5]) && IsCharNumeric(line[i + 6])
+                    && ('0' <= line[i + 5] && line[i + 5] <= '9') && ('0' <= line[i + 6] && line[i + 6] <= '9')
                     && line[i + 7] == '/'
-                    && IsCharNumeric(line[i + 8]) && IsCharNumeric(line[i + 9])
-                    && IsCharNumeric(line[i + 10]) && IsCharNumeric(line[i + 11])
+                    && ('0' <= line[i + 8] && line[i + 8] <= '9') && ('0' <= line[i + 9] && line[i + 9] <= '9')
+                    && ('0' <= line[i + 10] && line[i + 10] <= '9') && ('0' <= line[i + 11] && line[i + 11] <= '9')
                     && line[i + 12] == ' ' && line[i + 13] == '-' && line[i + 14] == ' '
-                    && IsCharNumeric(line[i + 15]) && IsCharNumeric(line[i + 16])
+                    && ('0' <= line[i + 15] && line[i + 15] <= '9') && ('0' <= line[i + 16] && line[i + 16] <= '9')
                     && line[i + 17] == ':'
-                    && IsCharNumeric(line[i + 18]) && IsCharNumeric(line[i + 19])
+                    && ('0' <= line[i + 18] && line[i + 18] <= '9') && ('0' <= line[i + 19] && line[i + 19] <= '9')
                     && line[i + 20] == ':'
-                    && IsCharNumeric(line[i + 21]) && IsCharNumeric(line[i + 22])
+                    && ('0' <= line[i + 21] && line[i + 21] <= '9') && ('0' <= line[i + 22] && line[i + 22] <= '9')
                     && line[i + 23] == ':')
                 {
                     line[i + 23] = '_';
