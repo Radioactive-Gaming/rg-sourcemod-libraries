@@ -655,12 +655,20 @@ enum struct DailyLogger
                     i++;
                 }
             }
-            /* Neutralize UTF-8 Line Separator (U+2028) and Paragraph Separator (U+2029) */
+            /* Neutralize UTF-8 Line/Paragraph Separators (U+2028..U+2029) and Bidi Overrides (U+202A..U+202E) */
             else if (byteVal == 0xE2 && i + 2 < lineLen)
             {
                 int b2 = view_as<int>(line[i + 1]) & 0xFF;
                 int b3 = view_as<int>(line[i + 2]) & 0xFF;
-                if (b2 == 0x80 && (b3 == 0xA8 || b3 == 0xA9))
+                if (b2 == 0x80 && (b3 >= 0xA8 && b3 <= 0xAE))
+                {
+                    line[i] = ' ';
+                    line[i + 1] = ' ';
+                    line[i + 2] = ' ';
+                    i += 2;
+                }
+                /* Neutralize UTF-8 Directional Isolates (U+2066..U+2069) to prevent log spoofing */
+                else if (b2 == 0x81 && (b3 >= 0xA6 && b3 <= 0xA9))
                 {
                     line[i] = ' ';
                     line[i + 1] = ' ';
@@ -854,6 +862,12 @@ stock bool DailyLog_IsProtectedRootDir(const char[] relDir)
     DailyLog_NormalizeRelativePath(relDir, norm, sizeof(norm));
 
     if (norm[0] == '\0' || StrEqual(norm, ".") || StrEqual(norm, "logs", false))
+    {
+        return true;
+    }
+
+    /* Reject dot-segment traversal (..) anywhere in normalized relative path (CWE-22) */
+    if (StrEqual(norm, "..") || strncmp(norm, "../", 3) == 0 || StrContains(norm, "/..") != -1)
     {
         return true;
     }
