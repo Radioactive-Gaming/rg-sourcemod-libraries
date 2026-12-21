@@ -292,7 +292,7 @@ stock JSONObject Discord_BuildEmbedPayload(
         {
             strcopy(combinedContent, sizeof(combinedContent), mentionTag);
         }
-        else if (StrContains(content, mentionTag) != -1)
+        else if (StrContains(content, mentionTag) == 0)
         {
             Discord_CopyClampedUtf8(content, combinedContent, sizeof(combinedContent));
         }
@@ -316,7 +316,10 @@ stock JSONObject Discord_BuildEmbedPayload(
     int embedCharBudget = DISCORD_MAX_EMBED_TOTAL - strlen(safeTitle);
 
     JSONObject jEmbed = new JSONObject();
-    jEmbed.SetString("title", safeTitle);
+    if (safeTitle[0] != '\0')
+    {
+        jEmbed.SetString("title", safeTitle);
+    }
     jEmbed.SetInt("color", color);
 
     char isoTime[32];
