@@ -3,6 +3,9 @@
 ## v1.0.0 - 2026-12-21
 
 ### Added
-- **`daily_logger.inc`:** Reusable `DailyLogger` `enum struct` for daily `LYYYYMMDD.log` rotation, buffered disk writes, `0700` directory creation confined under `addons/sourcemod/logs/`, retention cleanup across active and historical directories, UTF-8 boundary preservation, and ASCII/Unicode newline plus mid-line timestamp anti-spoofing.
-- **`discord_webhook.inc`:** Reusable Discord webhook JSON payload builder and async HTTP `POST`/`PATCH` helpers (`ripext`) with Markdown escaping, UTF-8 boundary clamping to Discord API limits, `allowed_mentions` lockdown, numeric Snowflake validation, and strict `https://` URL enforcement.
-- **CI, Documentation & Tooling:** Standardized header layout under `src/scripting/include/`, added `./scripts/build.sh`, GitHub Actions `spcomp64` verification, Doxygen enforcement (`Doxyfile`), and repository templates.
+- **`rg_utf8.inc`:** Shared UTF-8 boundary trimming (`RG_Utf8_TrimIncomplete`), clamped copying (`RG_Utf8_CopyClamped`), and ASCII/Unicode C1/line-separator/Bidi control neutralization (`RG_Utf8_NeutralizeControls`).
+- **`rg_client_cache.inc`:** Reusable `RG_ClientCache` `enum struct` for per-slot `SteamID64`, bot status, and display name caching across mid-disconnect events, plus fail-closed `RG_ParseAdminFlags()`.
+- **`rg_deferred_errors.inc`:** Reusable `RG_DeferredErrorQueue` `enum struct` for bounded re-entrancy-safe `LogError()` deferral inside SourceMod forwards.
+- **`rg_daily_logger.inc`:** Reusable `DailyLogger` `enum struct` for daily `LYYYYMMDD.log` rotation, buffered disk writes, `0700` directory creation confined under `addons/sourcemod/logs/`, retention cleanup, and mid-line timestamp anti-spoofing.
+- **`rg_discord_webhook.inc`:** Reusable Discord webhook JSON payload builder and async HTTP `POST`/`PATCH` helpers (`ripext`) with single-pass Markdown escaping, Discord API field/character limits, `<@&role>` mention delivery, Snowflake validation, and SSRF origin pinning.
+- **CI, Documentation & Tooling:** Standardized header layout under `src/scripting/include/rg_*.inc`, added `./scripts/build.sh`, `scripts/lint_sourcepawn.py`, `scripts/validate_translations.py`, GitHub Actions verification, Doxygen enforcement (`Doxyfile`), and repository templates.

@@ -27,7 +27,7 @@
  *                                    .-----:
  *
  *
- * @file discord_webhook.inc
+ * @file rg_discord_webhook.inc
  * @brief Reusable Discord Webhook embed builder and HTTP dispatcher for SourceMod 1.12+.
  *
  * Wraps REST in Pawn (ripext) JSON payload construction with strict allowed_mentions
@@ -41,21 +41,22 @@
  * it under the terms of the GNU General Public License as published by
  * the Free Software Foundation, either version 3 of the License, or
  * (at your option) any later version.
-
+ *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
  * GNU General Public License for more details.
-
+ *
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://gnu.org>.
  */
 
-#if defined _discord_webhook_included
-#endinput
+#if defined _rg_discord_webhook_included
+ #endinput
 #endif
-#define _discord_webhook_included /**< Include guard for discord_webhook.inc. */
+#define _rg_discord_webhook_included /**< Include guard for rg_discord_webhook.inc. */
 
+#include <rg_utf8>
 #include <ripext>
 #include <sourcemod>
 
@@ -71,78 +72,6 @@
 #define DISCORD_MAX_FOOTER_LENGTH      2048    /**< Discord embed footer text character limit. */
 #define DISCORD_MAX_EMBED_FIELDS       25      /**< Discord maximum fields per embed object. */
 #define DISCORD_MAX_EMBED_TOTAL        6000    /**< Discord combined embed character limit. */
-
-/**
- * @brief Trims a trailing incomplete multi-byte UTF-8 sequence at endIdx.
- *
- * @param buffer Null-terminated UTF-8 string buffer.
- * @param endIdx Index of the null terminator.
- * @return Final null-terminator index after any incomplete UTF-8 sequence is trimmed.
- */
-stock int Discord_TrimIncompleteUtf8(char[] buffer, int endIdx)
-{
-    if (endIdx <= 0)
-    {
-        return 0;
-    }
-
-    int i = endIdx - 1;
-    while (i > 0 && (view_as<int>(buffer[i]) & 0xC0) == 0x80)
-    {
-        i--;
-    }
-
-    int lead = view_as<int>(buffer[i]) & 0xFF;
-    if ((lead & 0x80) == 0)
-    {
-        return endIdx;
-    }
-
-    int expectedLen = 1;
-    if ((lead & 0xE0) == 0xC0)
-    {
-        expectedLen = 2;
-    }
-    else if ((lead & 0xF0) == 0xE0)
-    {
-        expectedLen = 3;
-    }
-    else if ((lead & 0xF8) == 0xF0)
-    {
-        expectedLen = 4;
-    }
-
-    if ((endIdx - i) < expectedLen)
-    {
-        buffer[i] = '\0';
-        return i;
-    }
-
-    return endIdx;
-}
-
-/**
- * @brief Copies a UTF-8 string into a bounded buffer without splitting multi-byte sequences.
- *
- * @param src    Source UTF-8 string.
- * @param dest   Destination buffer.
- * @param maxlen Maximum destination buffer size including null terminator.
- * @return Final byte length written to dest.
- */
-stock int Discord_CopyClampedUtf8(const char[] src, char[] dest, int maxlen)
-{
-    if (maxlen <= 0)
-    {
-        return 0;
-    }
-
-    int copied = strcopy(dest, maxlen, src);
-    if (copied >= maxlen - 1)
-    {
-        return Discord_TrimIncompleteUtf8(dest, maxlen - 1);
-    }
-    return copied;
-}
 
 /**
  * @brief Validates that a string is a well-formed numeric Discord Snowflake ID (17-20 digits).
@@ -351,7 +280,7 @@ stock void Discord_EscapeMarkdown(const char[] input, char[] output, int maxlen)
     output[outIdx] = '\0';
 
     /* Preserve valid UTF-8 boundaries if expansion truncated at maxlen - 1 */
-    Discord_TrimIncompleteUtf8(output, outIdx);
+    RG_Utf8_TrimIncomplete(output, 0, outIdx);
 }
 
 /**
@@ -374,8 +303,8 @@ stock bool Discord_AddEmbedField(JSONArray fields, const char[] name, const char
     /* Clamp field name and value to Discord API limits on valid UTF-8 boundaries */
     char safeName[DISCORD_MAX_FIELD_NAME_LENGTH + 1];
     char safeValue[DISCORD_MAX_FIELD_VAL_LENGTH + 1];
-    Discord_CopyClampedUtf8(name, safeName, sizeof(safeName));
-    Discord_CopyClampedUtf8(value, safeValue, sizeof(safeValue));
+    RG_Utf8_CopyClamped(name, safeName, sizeof(safeName));
+    RG_Utf8_CopyClamped(value, safeValue, sizeof(safeValue));
 
     JSONObject field = new JSONObject();
     field.SetString("name", safeName);
@@ -449,12 +378,12 @@ stock JSONObject Discord_BuildEmbedPayload(
             int tagPos = StrContains(content, mentionTag);
             if (tagPos != -1 && (tagPos + strlen(mentionTag)) <= DISCORD_MAX_CONTENT_LENGTH)
             {
-                Discord_CopyClampedUtf8(content, combinedContent, sizeof(combinedContent));
+                RG_Utf8_CopyClamped(content, combinedContent, sizeof(combinedContent));
             }
             else
             {
                 int written = FormatEx(combinedContent, sizeof(combinedContent), "%s %s", mentionTag, content);
-                Discord_TrimIncompleteUtf8(combinedContent, written);
+                RG_Utf8_TrimIncomplete(combinedContent, 0, written);
             }
         }
         jPayload.SetString("content", combinedContent);
@@ -463,12 +392,12 @@ stock JSONObject Discord_BuildEmbedPayload(
     {
         /* Clamp top-level message content to Discord's 2000-byte limit on a valid UTF-8 boundary */
         char safeContent[DISCORD_MAX_CONTENT_LENGTH + 1];
-        Discord_CopyClampedUtf8(content, safeContent, sizeof(safeContent));
+        RG_Utf8_CopyClamped(content, safeContent, sizeof(safeContent));
         jPayload.SetString("content", safeContent);
     }
 
     char safeTitle[DISCORD_MAX_TITLE_LENGTH + 1];
-    int titleLen = Discord_CopyClampedUtf8(title, safeTitle, sizeof(safeTitle));
+    int titleLen = RG_Utf8_CopyClamped(title, safeTitle, sizeof(safeTitle));
     int embedCharBudget = DISCORD_MAX_EMBED_TOTAL - titleLen;
     bool hasEmbedContent = false;
 
@@ -488,7 +417,7 @@ stock JSONObject Discord_BuildEmbedPayload(
     {
         /* Clamp footer text to Discord's 2048-byte limit on a valid UTF-8 boundary */
         char safeFooter[DISCORD_MAX_FOOTER_LENGTH + 1];
-        int footerLen = Discord_CopyClampedUtf8(footerText, safeFooter, sizeof(safeFooter));
+        int footerLen = RG_Utf8_CopyClamped(footerText, safeFooter, sizeof(safeFooter));
         embedCharBudget -= footerLen;
         JSONObject jFooter = new JSONObject();
         jFooter.SetString("text", safeFooter);
@@ -546,7 +475,7 @@ stock JSONObject Discord_BuildEmbedPayload(
         /* Clamp description to the smaller of 4096 chars and remaining 6000-char embed budget */
         int maxDesc = (embedCharBudget < DISCORD_MAX_DESC_LENGTH) ? embedCharBudget : DISCORD_MAX_DESC_LENGTH;
         char safeDesc[DISCORD_MAX_DESC_LENGTH + 1];
-        Discord_CopyClampedUtf8(description, safeDesc, maxDesc + 1);
+        RG_Utf8_CopyClamped(description, safeDesc, maxDesc + 1);
         jEmbed.SetString("description", safeDesc);
         hasEmbedContent = true;
     }
