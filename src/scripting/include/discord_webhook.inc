@@ -189,8 +189,8 @@ stock void Discord_EscapeMarkdown(const char[] input, char[] output, int maxlen)
 {
     strcopy(output, maxlen, input);
     ReplaceString(output, maxlen, "\\", "\\\\");
-    ReplaceString(output, maxlen, "[", "(");
-    ReplaceString(output, maxlen, "]", ")");
+    ReplaceString(output, maxlen, "[", "\\[");
+    ReplaceString(output, maxlen, "]", "\\]");
     ReplaceString(output, maxlen, "*", "\\*");
     ReplaceString(output, maxlen, "_", "\\_");
     ReplaceString(output, maxlen, "~", "\\~");
@@ -252,20 +252,13 @@ stock JSONObject Discord_BuildEmbedPayload(
 {
     JSONObject jPayload = new JSONObject();
 
-    if (content[0] != '\0')
-    {
-        /* Clamp top-level message content to Discord's 2000-byte limit on a valid UTF-8 boundary */
-        char safeContent[DISCORD_MAX_CONTENT_LENGTH + 1];
-        Discord_CopyClampedUtf8(content, safeContent, sizeof(safeContent));
-        jPayload.SetString("content", safeContent);
-    }
-
     JSONObject jAllowed = new JSONObject();
     JSONArray jParse = new JSONArray();
     jAllowed.Set("parse", jParse);
 
     /* Only allow well-formed numeric Discord Snowflake IDs in allowed_mentions.roles */
-    if (pingRoleId[0] != '\0' && Discord_IsValidSnowflake(pingRoleId))
+    bool hasValidPingRole = (pingRoleId[0] != '\0' && Discord_IsValidSnowflake(pingRoleId));
+    if (hasValidPingRole)
     {
         JSONArray jRoles = new JSONArray();
         jRoles.PushString(pingRoleId);
@@ -276,6 +269,36 @@ stock JSONObject Discord_BuildEmbedPayload(
     jPayload.Set("allowed_mentions", jAllowed);
     delete jParse;
     delete jAllowed;
+
+    /* Discord requires <@&ROLE_ID> in content in addition to allowed_mentions.roles to trigger a ping */
+    if (hasValidPingRole)
+    {
+        char mentionTag[32];
+        FormatEx(mentionTag, sizeof(mentionTag), "<@&%s>", pingRoleId);
+
+        char combinedContent[DISCORD_MAX_CONTENT_LENGTH + 1];
+        if (content[0] == '\0')
+        {
+            strcopy(combinedContent, sizeof(combinedContent), mentionTag);
+        }
+        else if (StrContains(content, mentionTag) != -1)
+        {
+            Discord_CopyClampedUtf8(content, combinedContent, sizeof(combinedContent));
+        }
+        else
+        {
+            FormatEx(combinedContent, sizeof(combinedContent), "%s %s", mentionTag, content);
+            Discord_TrimIncompleteUtf8(combinedContent, strlen(combinedContent));
+        }
+        jPayload.SetString("content", combinedContent);
+    }
+    else if (content[0] != '\0')
+    {
+        /* Clamp top-level message content to Discord's 2000-byte limit on a valid UTF-8 boundary */
+        char safeContent[DISCORD_MAX_CONTENT_LENGTH + 1];
+        Discord_CopyClampedUtf8(content, safeContent, sizeof(safeContent));
+        jPayload.SetString("content", safeContent);
+    }
 
     char safeTitle[DISCORD_MAX_TITLE_LENGTH + 1];
     Discord_CopyClampedUtf8(title, safeTitle, sizeof(safeTitle));
@@ -349,6 +372,11 @@ stock void Discord_PostWebhook(
     bool wait = false
 )
 {
+    if (payload == null)
+    {
+        return;
+    }
+
     /* Reject empty or non-HTTPS URLs to prevent cleartext token leakage and SSRF */
     if (!Discord_IsValidWebhookUrl(webhookUrl))
     {
@@ -400,6 +428,11 @@ stock void Discord_PatchWebhookMessage(
     any data = 0
 )
 {
+    if (payload == null)
+    {
+        return;
+    }
+
     /* Require HTTPS webhook URL and strict numeric Snowflake messageId to prevent path injection */
     if (!Discord_IsValidWebhookUrl(webhookUrl) || !Discord_IsValidSnowflake(messageId))
     {
