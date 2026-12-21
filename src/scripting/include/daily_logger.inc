@@ -121,6 +121,17 @@ enum struct DailyLogger
     }
 
     /**
+     * @brief Clears the cached flush timer handle on map end.
+     *
+     * SourceMod automatically frees TIMER_FLAG_NO_MAPCHANGE handles when a map ends;
+     * call this in OnMapEnd() so StartFlushTimer() can recreate the timer on the next map.
+     */
+    void StopFlushTimer()
+    {
+        this.flushTimer = null;
+    }
+
+    /**
      * @brief Flushes buffered writes to disk immediately.
      *
      * @return True if no dirty writes existed or the flush succeeded, false on disk I/O error.
