@@ -198,10 +198,11 @@ stock int RG_ParseAdminFlags(
         {
             if (errorQueue != null && errorQueue.Length < maxErrors)
             {
-                char[] err = new char[maxErrorLen];
+                char err[256];
+                int effLen = (maxErrorLen > 0 && maxErrorLen < sizeof(err)) ? maxErrorLen : sizeof(err);
                 FormatEx(
                     err,
-                    maxErrorLen,
+                    effLen,
                     "Invalid admin flag character '%c' in %s ('%s'). Failing closed to requiring root ('z') flag.",
                     trimmed[i],
                     cvarLabel,
