@@ -79,7 +79,16 @@ enum struct DailyLogger
         this.smRootLen   = BuildPath(Path_SM, smRoot, sizeof(smRoot), "");
         this.maxLogDays  = maxDays;
         this.prevLogDirs = new ArrayList(ByteCountToCells(PLATFORM_MAX_PATH));
-        strcopy(this.defaultDir, sizeof(this.defaultDir), fallbackDir);
+
+        /* Ensure fallbackDir is confined inside a logs/ subdirectory before storing */
+        char cleanFallback[PLATFORM_MAX_PATH];
+        DailyLog_NormalizeRelativePath(fallbackDir, cleanFallback, sizeof(cleanFallback));
+        if (cleanFallback[0] == '\0' || DailyLog_IsProtectedRootDir(cleanFallback))
+        {
+            strcopy(cleanFallback, sizeof(cleanFallback), "logs/plugin");
+        }
+        strcopy(this.defaultDir, sizeof(this.defaultDir), cleanFallback);
+
         this.UpdateLogDirectory(logDirConVar);
         this.UpdateDateAndPaths(false);
     }
@@ -424,7 +433,10 @@ enum struct DailyLogger
     void UpdateLogDirectory(const ConVar logDir)
     {
         char rawDir[PLATFORM_MAX_PATH];
-        logDir.GetString(rawDir, sizeof(rawDir));
+        if (logDir != null)
+        {
+            logDir.GetString(rawDir, sizeof(rawDir));
+        }
         TrimString(rawDir);
         ReplaceString(rawDir, sizeof(rawDir), "\\", "/");
         char cleanDir[PLATFORM_MAX_PATH];
