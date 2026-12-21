@@ -160,6 +160,22 @@ stock bool Discord_IsValidHttpsUrl(const char[] url)
         return false;
     }
 
+    /* Reject loopback, link-local, and RFC 1918 private host prefixes (CWE-918) */
+    if (strncmp(url[8], "localhost", 9, false) == 0
+        && (url[17] == '\0' || url[17] == '/' || url[17] == ':'))
+    {
+        return false;
+    }
+    if (strncmp(url[8], "127.", 4) == 0
+        || strncmp(url[8], "10.", 3) == 0
+        || strncmp(url[8], "192.168.", 8) == 0
+        || strncmp(url[8], "169.254.", 8) == 0
+        || strncmp(url[8], "0.0.0.0", 7) == 0
+        || url[8] == '[')
+    {
+        return false;
+    }
+
     /* Reject userinfo (@) and dot-segment path traversal (..) */
     if (FindCharInString(url[8], '@') != -1 || StrContains(url[8], "..") != -1)
     {
