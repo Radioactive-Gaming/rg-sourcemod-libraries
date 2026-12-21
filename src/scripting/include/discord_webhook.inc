@@ -148,30 +148,85 @@ stock bool Discord_IsValidSnowflake(const char[] snowflake)
 }
 
 /**
- * @brief Validates that a Discord webhook URL uses HTTPS, has a valid host, and contains no traversal/credentials.
+ * @brief Validates that an asset URL uses HTTPS, has a valid host, and contains no traversal/credentials (RFC 3986).
  *
- * @param webhookUrl Candidate webhook URL.
- * @return True if the URL starts with https:// and has a non-empty host, false otherwise.
+ * @param url Candidate HTTPS URL.
+ * @return True if the URL starts with https:// and contains no credentials, traversal, or control chars.
  */
-stock bool Discord_IsValidWebhookUrl(const char[] webhookUrl)
+stock bool Discord_IsValidHttpsUrl(const char[] url)
 {
-    if (strncmp(webhookUrl, "https://", 8, false) != 0 || webhookUrl[8] == '\0' || webhookUrl[8] == '/')
+    if (strncmp(url, "https://", 8, false) != 0 || url[8] == '\0' || url[8] == '/')
     {
         return false;
     }
 
     /* Reject userinfo (@) and dot-segment path traversal (..) */
-    if (FindCharInString(webhookUrl[8], '@') != -1 || StrContains(webhookUrl[8], "..") != -1)
+    if (FindCharInString(url[8], '@') != -1 || StrContains(url[8], "..") != -1)
     {
         return false;
     }
 
-    for (int i = 8; webhookUrl[i] != '\0'; i++)
+    for (int i = 8; url[i] != '\0'; i++)
     {
-        if (webhookUrl[i] <= '\x20' || webhookUrl[i] == '\x7F')
+        if (url[i] <= '\x20' || url[i] == '\x7F')
         {
             return false;
         }
+    }
+
+    return true;
+}
+
+/**
+ * @brief Validates that a URL is an official HTTPS Discord webhook endpoint (CWE-918 SSRF prevention).
+ *
+ * Pins the origin to discord.com, discord.com, discord.com, or discordapp.com
+ * under /api/.../webhooks/<id>/<token> with no credentials or path traversal.
+ *
+ * @param webhookUrl Candidate Discord webhook URL.
+ * @return True if the URL is a valid HTTPS Discord webhook endpoint, false otherwise.
+ */
+stock bool Discord_IsValidWebhookUrl(const char[] webhookUrl)
+{
+    if (!Discord_IsValidHttpsUrl(webhookUrl))
+    {
+        return false;
+    }
+
+    int pathOffset = 0;
+    if (strncmp(webhookUrl, "https://discord.com", 24, false) == 0)
+    {
+        pathOffset = 24;
+    }
+    else if (strncmp(webhookUrl, "https://discord.com", 28, false) == 0)
+    {
+        pathOffset = 28;
+    }
+    else if (strncmp(webhookUrl, "https://discord.com", 31, false) == 0)
+    {
+        pathOffset = 31;
+    }
+    else if (strncmp(webhookUrl, "https://discordapp.com", 27, false) == 0)
+    {
+        pathOffset = 27;
+    }
+    else
+    {
+        return false;
+    }
+
+    int webhooksPos = StrContains(webhookUrl[pathOffset], "webhooks/");
+    if (webhooksPos == -1)
+    {
+        return false;
+    }
+
+    /* Require non-empty <webhook_id>/<webhook_token> after 'webhooks/' */
+    int idStart = pathOffset + webhooksPos + 9;
+    int slashPos = FindCharInString(webhookUrl[idStart], '/');
+    if (slashPos <= 0 || webhookUrl[idStart + slashPos + 1] == '\0')
+    {
+        return false;
     }
 
     return true;
@@ -346,7 +401,7 @@ stock JSONObject Discord_BuildEmbedPayload(
     }
 
     /* Only attach thumbnail URLs that pass strict HTTPS URL validation */
-    if (thumbnailUrl[0] != '\0' && Discord_IsValidWebhookUrl(thumbnailUrl))
+    if (thumbnailUrl[0] != '\0' && Discord_IsValidHttpsUrl(thumbnailUrl))
     {
         JSONObject jThumb = new JSONObject();
         jThumb.SetString("url", thumbnailUrl);
