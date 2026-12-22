@@ -10,7 +10,8 @@
 
 > Describe how you compiled and tested these changes (SourceMod 1.12, `spcomp64`, consuming plugins).
 
-- [ ] Compiled cleanly with `spcomp64 --require-semicolons -O2 -E` (SourceMod 1.12 / SourcePawn 1.12) with zero warnings or errors.
+- [ ] Compiled cleanly with `spcomp64 --require-semicolons -O2 -E` (SourceMod 1.12 / SourcePawn 1.12) with zero warnings
+  or errors.
 - [ ] Generated documentation cleanly with `doxygen Doxyfile` without warnings.
 - [ ] Verified behavior in a consuming plugin on a 64-bit Source dedicated server.
 
