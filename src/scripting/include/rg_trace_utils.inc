@@ -37,7 +37,7 @@
 #if defined _rg_trace_utils_included
     #endinput
 #endif
-#define _rg_trace_utils_included
+#define _rg_trace_utils_included /**< Include guard for rg_trace_utils.inc. */
 
 #pragma semicolon 1
 #pragma newdecls required

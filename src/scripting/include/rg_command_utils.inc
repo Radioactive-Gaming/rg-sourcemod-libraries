@@ -37,7 +37,7 @@
 #if defined _rg_command_utils_included
     #endinput
 #endif
-#define _rg_command_utils_included
+#define _rg_command_utils_included /**< Include guard for rg_command_utils.inc. */
 
 #pragma semicolon 1
 #pragma newdecls required
