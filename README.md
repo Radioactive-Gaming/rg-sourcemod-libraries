@@ -18,6 +18,10 @@ filename prefix to avoid collisions with third-party SourceMod libraries.
   SourceMod forwards where immediate error logging could trigger recursive callbacks.
 - **`rg_utf8.inc`:** Shared UTF-8 boundary trimming (`RG_Utf8_TrimIncomplete`), bounded UTF-8 string copying
   (`RG_Utf8_CopyClamped`), and Unicode control/Bidi neutralization (`RG_Utf8_NeutralizeControls`).
+- **`rg_command_utils.inc`:** Admin command permission validation (`RG_CanUseAdminCommand`) and ConVar-backed command override synchronization (`RG_SyncCommandOverride`).
+- **`rg_trace_utils.inc`:** Reusable crosshair world-surface raycasting (`RG_GetClientAimPosition`) and non-player entity trace filtering (`RG_TraceEntityFilterWorld`).
+- **`rg_vector_utils.inc`:** Non-mutating `"X Y Z"` string and ConVar 3D vector parsers (`RG_StringToVector`, `RG_ParseVectorConVar`).
+
 
 ## Requirements
 
