@@ -1,5 +1,21 @@
 # Change Log
 
+## v1.1.0 - 2026-12-21
+
+### Added
+
+- **`rg_command_utils.inc`:** Admin command permission validation (`RG_CanUseAdminCommand`) and ConVar-backed command
+  override synchronization (`RG_SyncCommandOverride`) that preserves explicit entries in `admin_overrides.cfg`.
+- **`rg_trace_utils.inc`:** Reusable eye-ray world-surface raycasting (`RG_GetClientAimPosition`) and non-player entity
+  trace filtering (`RG_TraceEntityFilterWorld`) with deterministic `Handle` cleanup.
+- **`rg_vector_utils.inc`:** Non-mutating `"X Y Z"` string and ConVar 3D vector parsers (`RG_StringToVector` and
+  `RG_ParseVectorConVar`) with delimiter normalization and exact `StringToFloatEx()` validation.
+
+### Fixed
+
+- **Split-Language Translation Validation:** Updated `scripts/validate_translations.py` to support split-language
+  translation subdirectories (`translations/<lang>/<name>.phrases.txt`) in addition to root `.phrases.txt` files.
+
 ## v1.0.0 - 2026-12-21
 
 ### Added
