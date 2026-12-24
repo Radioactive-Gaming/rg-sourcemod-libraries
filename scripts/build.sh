@@ -183,7 +183,7 @@ RG_INC_CACHE="${REPO_ROOT}/.sm-cache/include"
 
 # Fetch REST in Pawn (ripext) headers from Radioactive-Gaming/sm-ripext if not already provided locally.
 RAW_GH_SUB="raw"
-RAW_GH_DOMAIN="githubusercontent.com"
+RAW_GH_DOMAIN="raw.githubusercontent.com"
 RIPEXT_RAW_BASE="https://${RAW_GH_SUB}.${RAW_GH_DOMAIN}/Radioactive-Gaming/sm-ripext/refs/heads/main/pawn/scripting/include"
 fetch_ripext_include() {
     local rel_path="$1"
