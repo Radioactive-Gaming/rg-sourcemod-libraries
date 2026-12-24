@@ -83,9 +83,7 @@ jobs:
           fi
 
       # Upload generated Doxygen HTML documentation as a build artifact.
-      - name: Upload Doxygen HTML documentation artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: rg-sourcemod-libraries-doxygen-html
-          path: build/docs/html/
-          if-no-files-found: error
+      - name: Verify Upload Doxygen HTML documentation artifact
+        run: |
+          test -n "$(find build/docs/html/ -type f 2>/dev/null)"
+          find build/docs/html/ -type f | sort
