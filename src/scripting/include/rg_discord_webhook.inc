@@ -56,6 +56,9 @@
 #endif
 #define _rg_discord_webhook_included /**< Include guard for rg_discord_webhook.inc. */
 
+#pragma semicolon 1
+#pragma newdecls required
+
 #include <rg_utf8>
 #include <ripext>
 #include <sourcemod>
@@ -147,7 +150,7 @@ stock bool Discord_IsValidHttpsUrl(const char[] url)
 /**
  * @brief Validates that a URL is an official HTTPS Discord webhook endpoint (CWE-918 SSRF prevention).
  *
- * Pins the exact host to discord.com, discord.com, discord.com, or discordapp.com
+ * Pins the exact host to discord.com, ptb.discord.com, canary.discord.com, or discordapp.com
  * under /api/.../webhooks/{id}/{token} with no credentials or path traversal.
  *
  * @param webhookUrl Candidate Discord webhook URL.
@@ -161,19 +164,19 @@ stock bool Discord_IsValidWebhookUrl(const char[] webhookUrl)
     }
 
     int pathOffset = 0;
-    if (strncmp(webhookUrl, "https://discord.com", 20, false) == 0)
+    if (strncmp(webhookUrl, "https://discord.com", 19, false) == 0)
     {
         pathOffset = 19;
     }
-    else if (strncmp(webhookUrl, "https://discord.com", 24, false) == 0)
+    else if (strncmp(webhookUrl, "https://ptb.discord.com", 23, false) == 0)
     {
         pathOffset = 23;
     }
-    else if (strncmp(webhookUrl, "https://discord.com", 27, false) == 0)
+    else if (strncmp(webhookUrl, "https://canary.discord.com", 26, false) == 0)
     {
         pathOffset = 26;
     }
-    else if (strncmp(webhookUrl, "https://discordapp.com", 23, false) == 0)
+    else if (strncmp(webhookUrl, "https://discordapp.com", 22, false) == 0)
     {
         pathOffset = 22;
     }

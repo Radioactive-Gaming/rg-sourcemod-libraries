@@ -40,6 +40,9 @@
 #endif
 #define _rg_deferred_errors_included /**< Include guard for rg_deferred_errors.inc. */
 
+#pragma semicolon 1
+#pragma newdecls required
+
 #include <sourcemod>
 
 #if !defined RG_MAX_DEFERRED_ERRORS

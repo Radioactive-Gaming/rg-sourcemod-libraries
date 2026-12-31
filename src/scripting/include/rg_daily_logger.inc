@@ -40,6 +40,9 @@
 #endif
 #define _rg_daily_logger_included /**< Include guard for rg_daily_logger.inc. */
 
+#pragma semicolon 1
+#pragma newdecls required
+
 #include <rg_utf8>
 #include <sourcemod>
 

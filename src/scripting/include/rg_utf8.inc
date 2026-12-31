@@ -40,6 +40,9 @@
 #endif
 #define _rg_utf8_included /**< Include guard for rg_utf8.inc. */
 
+#pragma semicolon 1
+#pragma newdecls required
+
 #include <sourcemod>
 
 /**

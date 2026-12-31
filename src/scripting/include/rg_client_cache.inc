@@ -40,6 +40,9 @@
 #endif
 #define _rg_client_cache_included /**< Include guard for rg_client_cache.inc. */
 
+#pragma semicolon 1
+#pragma newdecls required
+
 #include <sourcemod>
 
 #if !defined RG_MAX_STEAMID64_LENGTH
@@ -124,6 +127,11 @@ enum struct RG_ClientCache
      */
     bool IsLoggableAdmin(int minFlags)
     {
+        if (!IsClientConnected(this.index))
+        {
+            return false;
+        }
+
         int flags = GetUserFlagBits(this.index);
 
         if (minFlags != 0)
