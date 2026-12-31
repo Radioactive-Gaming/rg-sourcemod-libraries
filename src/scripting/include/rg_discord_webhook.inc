@@ -71,6 +71,30 @@
 
 #include <ripext>
 
+#if !defined RG_DISCORD_REQUIRE_RIPEXT
+/**
+ * @brief Marks ripext natives optional so plugins load cleanly when rip.ext is absent.
+ */
+public void __ext_rip_SetNTVOptional()
+{
+    MarkNativeAsOptional("JSONArray.JSONArray");
+    MarkNativeAsOptional("JSONArray.Length.get");
+    MarkNativeAsOptional("JSONArray.Get");
+    MarkNativeAsOptional("JSONArray.Push");
+    MarkNativeAsOptional("JSONArray.PushString");
+    MarkNativeAsOptional("JSONObject.JSONObject");
+    MarkNativeAsOptional("JSONObject.GetString");
+    MarkNativeAsOptional("JSONObject.Set");
+    MarkNativeAsOptional("JSONObject.SetInt");
+    MarkNativeAsOptional("JSONObject.SetBool");
+    MarkNativeAsOptional("JSONObject.SetString");
+    MarkNativeAsOptional("HTTPRequest.HTTPRequest");
+    MarkNativeAsOptional("HTTPRequest.Post");
+    MarkNativeAsOptional("HTTPRequest.Patch");
+    MarkNativeAsOptional("HTTPResponse.Status.get");
+}
+#endif
+
 #if defined _RG_DISCORD_RESTORE_REQUIRE_EXT
     #define REQUIRE_EXTENSIONS
     #undef _RG_DISCORD_RESTORE_REQUIRE_EXT
