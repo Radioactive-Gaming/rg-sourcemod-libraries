@@ -60,8 +60,21 @@
 #pragma newdecls required
 
 #include <rg_utf8>
-#include <ripext>
 #include <sourcemod>
+
+#if !defined RG_DISCORD_REQUIRE_RIPEXT
+    #if defined REQUIRE_EXTENSIONS
+        #define _RG_DISCORD_RESTORE_REQUIRE_EXT
+        #undef REQUIRE_EXTENSIONS
+    #endif
+#endif
+
+#include <ripext>
+
+#if defined _RG_DISCORD_RESTORE_REQUIRE_EXT
+    #define REQUIRE_EXTENSIONS
+    #undef _RG_DISCORD_RESTORE_REQUIRE_EXT
+#endif
 
 #if !defined DISCORD_MAX_URL_LENGTH
     #define DISCORD_MAX_URL_LENGTH     512     /**< Maximum buffer size for Discord webhook URLs. */
@@ -75,6 +88,17 @@
 #define DISCORD_MAX_FOOTER_LENGTH      2048    /**< Discord embed footer text character limit. */
 #define DISCORD_MAX_EMBED_FIELDS       25      /**< Discord maximum fields per embed object. */
 #define DISCORD_MAX_EMBED_TOTAL        6000    /**< Discord combined embed character limit. */
+
+/**
+ * @brief Checks whether the optional REST in Pawn (ripext) extension is loaded and running.
+ *
+ * @return True if rip.ext is loaded and running, false otherwise.
+ */
+stock bool Discord_IsExtensionAvailable()
+{
+    char statusError[64];
+    return (GetExtensionFileStatus("rip.ext", statusError, sizeof(statusError)) == 1);
+}
 
 /**
  * @brief Validates that a string is a well-formed numeric Discord Snowflake ID (17-20 digits).
