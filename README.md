@@ -5,22 +5,22 @@ filename prefix to avoid collisions with third-party SourceMod libraries.
 
 ## Included Libraries (`src/scripting/include/`)
 
-- **`rg_daily_logger.inc`:** Daily rotating `LYYYYMMDD.log` file logger (`DailyLogger` `enum struct`) featuring buffered
+- **[`rg_daily_logger.inc`](https://raw.githubusercontent.com/Radioactive-Gaming/rg-sourcemod-libraries/refs/heads/main/src/scripting/include/rg_daily_logger.inc):** Daily rotating `LYYYYMMDD.log` file logger (`DailyLogger` `enum struct`) featuring buffered
   I/O, midnight rollover, retention cleanup across active and prior directories, strict `addons/sourcemod/logs/` path
   confinement, and log-injection neutralization.
-- **`rg_discord_webhook.inc`:** Discord Webhook embed builder and async `POST` / `PATCH` dispatcher built on `ripext`,
+- **[`rg_discord_webhook.inc`](https://raw.githubusercontent.com/Radioactive-Gaming/rg-sourcemod-libraries/refs/heads/main/src/scripting/include/rg_discord_webhook.inc):** Discord Webhook embed builder and async `POST` / `PATCH` dispatcher built on `ripext`,
   featuring single-pass Markdown escaping, Discord API limit enforcement (`25` fields, `6000`-char combined embed
   budget), `allowed_mentions` lockdown, numeric Snowflake ID validation, and strict `https://` origin pinning
   (`CWE-918`).
-- **`rg_client_cache.inc`:** Per-slot `SteamID64`, Steam validation state, bot flag, and display name cache
+- **[`rg_client_cache.inc`](https://raw.githubusercontent.com/Radioactive-Gaming/rg-sourcemod-libraries/refs/heads/main/src/scripting/include/rg_client_cache.inc):** Per-slot `SteamID64`, Steam validation state, bot flag, and display name cache
   (`RG_ClientCache` `enum struct`) plus fail-closed admin flag parsing (`RG_ParseAdminFlags`).
-- **`rg_deferred_errors.inc`:** Bounded re-entrancy-safe `LogError()` queue (`RG_DeferredErrorQueue` `enum struct`) for
+- **[`rg_deferred_errors.inc`](https://raw.githubusercontent.com/Radioactive-Gaming/rg-sourcemod-libraries/refs/heads/main/src/scripting/include/rg_deferred_errors.inc):** Bounded re-entrancy-safe `LogError()` queue (`RG_DeferredErrorQueue` `enum struct`) for
   SourceMod forwards where immediate error logging could trigger recursive callbacks.
-- **`rg_utf8.inc`:** Shared UTF-8 boundary trimming (`RG_Utf8_TrimIncomplete`), bounded UTF-8 string copying
+- **[`rg_utf8.inc`](https://raw.githubusercontent.com/Radioactive-Gaming/rg-sourcemod-libraries/refs/heads/main/src/scripting/include/rg_utf8.inc):** Shared UTF-8 boundary trimming (`RG_Utf8_TrimIncomplete`), bounded UTF-8 string copying
   (`RG_Utf8_CopyClamped`), and Unicode control/Bidi neutralization (`RG_Utf8_NeutralizeControls`).
-- **`rg_command_utils.inc`:** Admin command permission validation (`RG_CanUseAdminCommand`) and ConVar-backed command override synchronization (`RG_SyncCommandOverride`).
-- **`rg_trace_utils.inc`:** Reusable crosshair world-surface raycasting (`RG_GetClientAimPosition`) and non-player entity trace filtering (`RG_TraceEntityFilterWorld`).
-- **`rg_vector_utils.inc`:** Non-mutating `"X Y Z"` string and ConVar 3D vector parsers (`RG_StringToVector`, `RG_ParseVectorConVar`).
+- **[`rg_command_utils.inc`](https://raw.githubusercontent.com/Radioactive-Gaming/rg-sourcemod-libraries/refs/heads/main/src/scripting/include/rg_command_utils.inc):** Admin command permission validation (`RG_CanUseAdminCommand`) and ConVar-backed command override synchronization (`RG_SyncCommandOverride`).
+- **[`rg_trace_utils.inc`](https://raw.githubusercontent.com/Radioactive-Gaming/rg-sourcemod-libraries/refs/heads/main/src/scripting/include/rg_trace_utils.inc):** Reusable crosshair world-surface raycasting (`RG_GetClientAimPosition`) and non-player entity trace filtering (`RG_TraceEntityFilterWorld`).
+- **[`rg_vector_utils.inc`](https://raw.githubusercontent.com/Radioactive-Gaming/rg-sourcemod-libraries/refs/heads/main/src/scripting/include/rg_vector_utils.inc):** Non-mutating `"X Y Z"` string and ConVar 3D vector parsers (`RG_StringToVector`, `RG_ParseVectorConVar`).
 
 
 ## Requirements
